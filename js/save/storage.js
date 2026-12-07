@@ -55,8 +55,25 @@
     const v = Number(raw.version || 0);
     if (v !== SAVE_VERSION) return null;
 
-    const track = ['A', 'B', 'C'].includes(raw.track) ? raw.track : 'B';
-    const logic = isValidLogic(raw.logic) ? raw.logic : AK.createCanonicalLogic();
+    const validMissionIds = Array.isArray(AK.MISSION_CASES)
+      ? AK.MISSION_CASES.map((m) => m.id)
+      : [];
+    const fallbackMissionId = validMissionIds[0] || 'misi_1_operator';
+    const rawMissionId = typeof raw.activeMissionId === 'string' ? raw.activeMissionId : '';
+    const hasValidMission =
+      Boolean(rawMissionId) &&
+      rawMissionId !== 'free' &&
+      (validMissionIds.length === 0 || validMissionIds.includes(rawMissionId));
+    const activeMissionId = hasValidMission ? rawMissionId : fallbackMissionId;
+
+    let track = ['A', 'B', 'C'].includes(raw.track) ? raw.track : 'B';
+    let logic = isValidLogic(raw.logic) ? raw.logic : AK.createCanonicalLogic();
+    if (rawMissionId === 'free' && Array.isArray(AK.MISSION_CASES) && AK.MISSION_CASES[0]) {
+      const firstMission = AK.MISSION_CASES[0];
+      track = firstMission.track;
+      logic = firstMission.buildLogic();
+    }
+
     const profile = Object.assign(defaultProfile(), raw.profile || {});
     if (typeof profile.members !== 'string' || !profile.members.trim()) {
       const oldRoles = raw.profile && raw.profile.roles;
@@ -75,8 +92,6 @@
       (raw.profile && raw.profile.debugNotes) || {}
     );
 
-    const activeMissionId =
-      typeof raw.activeMissionId === 'string' ? raw.activeMissionId : 'misi_1_operator';
     const selectedCaseId = Number(raw.selectedCaseId);
     const activeTab = VALID_TABS.includes(raw.activeTab) ? raw.activeTab : 'tab-blocks';
 

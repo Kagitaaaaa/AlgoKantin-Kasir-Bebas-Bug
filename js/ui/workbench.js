@@ -188,14 +188,14 @@
             value: el.value,
           });
         });
-        // Prevent dragging the parent card while picking a select option
-        if (el.tagName === 'SELECT') {
+        // Prevent dragging the parent card while picking a select option or tapping a non-drag action button
+        if (el.tagName === 'SELECT' || (el.tagName === 'BUTTON' && !el.dataset.dragItem)) {
           el.addEventListener('mousedown', (e) => e.stopPropagation());
           el.addEventListener('pointerdown', (e) => e.stopPropagation());
         }
       });
 
-      // Full Drag & Drop (mouse + keyboard accessible Enter/Space swap on draggable chips/handles)
+      // Full Drag & Drop (mouse + keyboard accessible Enter/Space swap on non-button draggable handles)
       const draggables = rootEl.querySelectorAll('[data-drag-item]');
       const dropZones = rootEl.querySelectorAll('[data-drop-zone]');
 
@@ -218,8 +218,9 @@
           rootEl.querySelectorAll('.is-drop-over').forEach((z) => z.classList.remove('is-drop-over'));
         });
 
-        // Keyboard accessibility for drag items (Enter/Space triggers logical swap without mouse)
+        // Keyboard accessibility for non-button drag items (native buttons fire click on Enter/Space)
         el.addEventListener('keydown', (e) => {
+          if (el.tagName === 'BUTTON') return;
           if (e.target !== el) return;
           if (e.key !== 'Enter' && e.key !== ' ') return;
           e.preventDefault();
@@ -338,7 +339,7 @@
                 : `<strong>${esc(logic.totalFormula)}</strong>`
             }
           </div>
-          <span class="drag-pill-hint">Seret</span>
+          <button type="button" class="btn btn-secondary btn-xs wb-tap-btn" data-action="toggle-total-pos" aria-label="Pindahkan posisi blok totalBayar">${logic.totalBeforeDiscount ? 'Ke Bawah' : 'Ke Atas'}</button>
         </div>
       `;
 
@@ -354,8 +355,11 @@
              aria-label="Syarat 1, seret ke Syarat 2 untuk menukar urutan"
              title="Seret kartu Syarat 1 ke Syarat 2 untuk menukar urutan">
           <div class="unit-drag-bar">
-            <span class="drag-handle">${DRAG_GRIP_SVG} Seret untuk tukar syarat</span>
-            <span class="unit-tag">Syarat 1</span>
+            <span class="drag-handle">${DRAG_GRIP_SVG} Seret syarat</span>
+            <div class="unit-bar-right">
+              <button type="button" class="btn btn-secondary btn-xs wb-tap-btn" data-action="swap-branches" aria-label="Tukar urutan Syarat 1 dan Syarat 2">Tukar</button>
+              <span class="unit-tag">Syarat 1</span>
+            </div>
           </div>
           <div class="fc-diamond${actClass('blk-branch-1')}" id="blk-branch-1">
             ${DIAMOND_BG_SVG}
@@ -374,23 +378,23 @@
 
           <div class="branch-rail">
             ${BRANCH_ELBOW_SVG}
-            <span class="path-chip is-draggable ${b1.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
-                  draggable="true" tabindex="0" data-drag-item="tf-0-a" data-drop-zone="tf-0-a"
-                  title="Seret ke label Ya/Tidak di bawah untuk menukar jalur">
+            <button type="button" class="path-chip is-draggable ${b1.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
+                    draggable="true" data-action="swap-tf" data-index="0" data-drag-item="tf-0-a" data-drop-zone="tf-0-a"
+                    title="Ketuk atau seret ke label Ya/Tidak di bawah untuk menukar jalur">
               ${b1.swapTrueFalse ? 'Tidak!' : 'Ya'}
-            </span>
+            </button>
             <div class="fc-process-mini${actClass('blk-branch-1-act')}${b1.swapTrueFalse ? ' is-swapped' : ''}" id="blk-branch-1-act">
               <span>diskon = ${this.buildRateControl(0, b1.rate, isJalurA, 'blk')}</span>
             </div>
           </div>
 
           <div class="branch-rail branch-rail-else">
-            <span class="path-chip is-draggable ${b1.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
-                  draggable="true" tabindex="0" data-drag-item="tf-0-b" data-drop-zone="tf-0-b"
-                  title="Seret ke label Ya/Tidak di atas untuk menukar jalur">
+            <button type="button" class="path-chip is-draggable ${b1.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
+                    draggable="true" data-action="swap-tf" data-index="0" data-drag-item="tf-0-b" data-drop-zone="tf-0-b"
+                    title="Ketuk atau seret ke label Ya/Tidak di atas untuk menukar jalur">
               ${b1.swapTrueFalse ? 'Ya!' : 'Tidak'}
-            </span>
-            <div class="fc-path-next">Lanjut cek Syarat 2 (seret label Ya/Tidak untuk tukar)</div>
+            </button>
+            <div class="fc-path-next">Lanjut cek Syarat 2 (ketuk/seret Ya/Tidak untuk tukar)</div>
           </div>
         </div>
 
@@ -400,8 +404,11 @@
              aria-label="Syarat 2, seret ke Syarat 1 untuk menukar urutan"
              title="Seret kartu Syarat 2 ke Syarat 1 untuk menukar urutan">
           <div class="unit-drag-bar">
-            <span class="drag-handle">${DRAG_GRIP_SVG} Seret untuk tukar syarat</span>
-            <span class="unit-tag">Syarat 2</span>
+            <span class="drag-handle">${DRAG_GRIP_SVG} Seret syarat</span>
+            <div class="unit-bar-right">
+              <button type="button" class="btn btn-secondary btn-xs wb-tap-btn" data-action="swap-branches" aria-label="Tukar urutan Syarat 2 dan Syarat 1">Tukar</button>
+              <span class="unit-tag">Syarat 2</span>
+            </div>
           </div>
           <div class="fc-diamond${actClass('blk-branch-2')}" id="blk-branch-2">
             ${DIAMOND_BG_SVG}
@@ -420,22 +427,22 @@
 
           <div class="branch-rail">
             ${BRANCH_ELBOW_SVG}
-            <span class="path-chip is-draggable ${b2.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
-                  draggable="true" tabindex="0" data-drag-item="tf-1-a" data-drop-zone="tf-1-a"
-                  title="Seret ke label Ya/Tidak di bawah untuk menukar jalur">
+            <button type="button" class="path-chip is-draggable ${b2.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
+                    draggable="true" data-action="swap-tf" data-index="1" data-drag-item="tf-1-a" data-drop-zone="tf-1-a"
+                    title="Ketuk atau seret ke label Ya/Tidak di bawah untuk menukar jalur">
               ${b2.swapTrueFalse ? 'Tidak!' : 'Ya'}
-            </span>
+            </button>
             <div class="fc-process-mini${actClass('blk-branch-2-act')}${b2.swapTrueFalse ? ' is-swapped' : ''}" id="blk-branch-2-act">
               <span>diskon = ${this.buildRateControl(1, b2.rate, isJalurA, 'blk')}</span>
             </div>
           </div>
 
           <div class="branch-rail branch-rail-else">
-            <span class="path-chip is-draggable ${b2.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
-                  draggable="true" tabindex="0" data-drag-item="tf-1-b" data-drop-zone="tf-1-b"
-                  title="Seret ke label Ya/Tidak di atas untuk menukar jalur">
+            <button type="button" class="path-chip is-draggable ${b2.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
+                    draggable="true" data-action="swap-tf" data-index="1" data-drag-item="tf-1-b" data-drop-zone="tf-1-b"
+                    title="Ketuk atau seret ke label Ya/Tidak di atas untuk menukar jalur">
               ${b2.swapTrueFalse ? 'Ya!' : 'Tidak'}
-            </span>
+            </button>
             <div class="fc-process-mini fc-process-else${actClass('blk-else-act')}" id="blk-else-act">
               ${
                 isJalurA
@@ -462,7 +469,7 @@
           ${DOWN_ARROW_SVG}
           <div class="decision-unit">
             <div class="unit-drag-bar">
-              <span class="drag-handle">${DRAG_GRIP_SVG} Seret label Ya/Tidak untuk tukar</span>
+              <span class="drag-handle">${DRAG_GRIP_SVG} Ketuk / seret Ya-Tidak untuk tukar</span>
               <span class="unit-tag">Cek Bayar</span>
             </div>
             <div class="fc-diamond${actClass('blk-pay-cond')}" id="blk-pay-cond">
@@ -482,22 +489,22 @@
 
             <div class="branch-rail">
               ${BRANCH_ELBOW_SVG}
-              <span class="path-chip is-draggable ${payCfg.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
-                    draggable="true" tabindex="0" data-drag-item="pay-a" data-drop-zone="pay-a"
-                    title="Seret ke label di bawah untuk tukar Ya/Tidak">
+              <button type="button" class="path-chip is-draggable ${payCfg.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
+                      draggable="true" data-action="swap-pay-tf" data-drag-item="pay-a" data-drop-zone="pay-a"
+                      title="Ketuk atau seret ke label di bawah untuk tukar Ya/Tidak">
                 ${payCfg.swapTrueFalse ? 'Tidak!' : 'Ya'}
-              </span>
+              </button>
               <div class="fc-process-mini${actClass('blk-pay-true')}${payCfg.swapTrueFalse ? ' is-swapped' : ''}" id="blk-pay-true">
                 <span>Kembalian = bayar - total</span>
               </div>
             </div>
 
             <div class="branch-rail branch-rail-else">
-              <span class="path-chip is-draggable ${payCfg.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
-                    draggable="true" tabindex="0" data-drag-item="pay-b" data-drop-zone="pay-b"
-                    title="Seret ke label di atas untuk tukar Ya/Tidak">
+              <button type="button" class="path-chip is-draggable ${payCfg.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
+                      draggable="true" data-action="swap-pay-tf" data-drag-item="pay-b" data-drop-zone="pay-b"
+                      title="Ketuk atau seret ke label di atas untuk tukar Ya/Tidak">
                 ${payCfg.swapTrueFalse ? 'Ya!' : 'Tidak'}
-              </span>
+              </button>
               <div class="fc-process-mini fc-process-else${actClass('blk-pay-false')}" id="blk-pay-false">
                 <span>Uang Kurang = total - bayar</span>
               </div>
@@ -520,7 +527,7 @@
 
       this.blocksEl.innerHTML = `
         <div class="dnd-tip-bar">
-          <span><strong>Drag &amp; Drop + Isi Langsung:</strong> Seret blok syarat, blok <code>totalBayar</code>, atau label <strong>Ya/Tidak</strong> untuk menyusun. Pilih operator &amp; sambungan langsung di dalam blok.</span>
+          <span><strong>Seret atau Ketuk:</strong> Seret blok atau klik tombol <strong>Tukar / Pindah / Ya-Tidak</strong> untuk menyusun logika. Pilih operator langsung di dalam blok.</span>
         </div>
         ${jalurAScaffold}
         <div class="block-stack">
@@ -607,8 +614,11 @@
         <div class="fl-proc-box is-draggable${act('fl-total')}${logic.totalBeforeDiscount ? ' is-early-bug' : ''}"
              draggable="true" tabindex="0" data-drag-item="total"
              title="Seret kotak totalBayar ke slot atas atau bawah percabangan">
-          <span class="drag-handle" aria-hidden="true">${DRAG_GRIP_SVG}</span>
-          <span class="fl-proc-text">totalBayar = ${esc(logic.totalFormula)}</span>
+          <div class="fl-proc-left">
+            <span class="drag-handle" aria-hidden="true">${DRAG_GRIP_SVG}</span>
+            <span class="fl-proc-text">totalBayar = ${esc(logic.totalFormula)}</span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-xs wb-tap-btn" data-action="toggle-total-pos">${logic.totalBeforeDiscount ? 'Ke Bawah' : 'Ke Atas'}</button>
         </div>
       `;
 
@@ -622,11 +632,15 @@
       const decisionFlowPair = `
         <div class="fl-branch-group is-draggable" draggable="true" tabindex="0" data-drag-item="branch-0" data-drop-zone="branch-0"
              title="Seret Syarat 1 ke Syarat 2 untuk menukar urutan">
+          <div class="fl-group-head">
+            <span class="drag-handle">${DRAG_GRIP_SVG} Syarat 1</span>
+            <button type="button" class="btn btn-secondary btn-xs wb-tap-btn" data-action="swap-branches">Tukar</button>
+          </div>
           <div class="fl-branch-row">
             <div class="fl-diamond-node${act('fl-b1-cond')}">
               ${DIAMOND_BG_SVG}
               <div class="fl-diamond-inner">
-                <span class="fl-diamond-tag">${DRAG_GRIP_SVG} Syarat 1</span>
+                <span class="fl-diamond-tag">Syarat 1</span>
                 <div class="fl-diamond-expr">
                   <span>subtotal</span>
                   <label class="sr-only" for="fl-op-0">Operator flowchart syarat 1</label>
@@ -638,11 +652,11 @@
               </div>
             </div>
             <div class="fl-right-arm">
-              <span class="path-chip is-draggable ${b1.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
-                    draggable="true" tabindex="0" data-drag-item="tf-0-a" data-drop-zone="tf-0-a"
-                    title="Seret ke chip Tidak untuk tukar jalur">
+              <button type="button" class="path-chip is-draggable ${b1.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
+                      draggable="true" data-action="swap-tf" data-index="0" data-drag-item="tf-0-a" data-drop-zone="tf-0-a"
+                      title="Ketuk atau seret ke chip Tidak untuk tukar jalur">
                 ${b1.swapTrueFalse ? 'Tidak!' : 'Ya'}
-              </span>
+              </button>
               ${RIGHT_ARROW_SVG}
               <div class="fl-side-proc${act('fl-b1-act')}${b1.swapTrueFalse ? ' is-swapped' : ''}">
                 diskon = ${Math.round(b1.rate * 100)}%
@@ -650,11 +664,11 @@
             </div>
           </div>
           <div class="fl-down-spine">
-            <span class="path-chip is-draggable ${b1.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
-                  draggable="true" tabindex="0" data-drag-item="tf-0-b" data-drop-zone="tf-0-b"
-                  title="Seret ke chip Ya untuk tukar jalur">
+            <button type="button" class="path-chip is-draggable ${b1.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
+                    draggable="true" data-action="swap-tf" data-index="0" data-drag-item="tf-0-b" data-drop-zone="tf-0-b"
+                    title="Ketuk atau seret ke chip Ya untuk tukar jalur">
               ${b1.swapTrueFalse ? 'Ya!' : 'Tidak'}
-            </span>
+            </button>
             ${DOWN_ARROW_SVG}
           </div>
         </div>
@@ -663,11 +677,15 @@
 
         <div class="fl-branch-group is-draggable" draggable="true" tabindex="0" data-drag-item="branch-1" data-drop-zone="branch-1"
              title="Seret Syarat 2 ke Syarat 1 untuk menukar urutan">
+          <div class="fl-group-head">
+            <span class="drag-handle">${DRAG_GRIP_SVG} ${isSep ? 'JIKA Terpisah' : 'Syarat 2'}</span>
+            <button type="button" class="btn btn-secondary btn-xs wb-tap-btn" data-action="swap-branches">Tukar</button>
+          </div>
           <div class="fl-branch-row">
             <div class="fl-diamond-node${act('fl-b2-cond')}">
               ${DIAMOND_BG_SVG}
               <div class="fl-diamond-inner">
-                <span class="fl-diamond-tag">${DRAG_GRIP_SVG} ${isSep ? 'JIKA Terpisah' : 'Syarat 2'}</span>
+                <span class="fl-diamond-tag">${isSep ? 'JIKA Terpisah' : 'Syarat 2'}</span>
                 <div class="fl-diamond-expr">
                   <span>subtotal</span>
                   <label class="sr-only" for="fl-op-1">Operator flowchart syarat 2</label>
@@ -679,11 +697,11 @@
               </div>
             </div>
             <div class="fl-right-arm">
-              <span class="path-chip is-draggable ${b2.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
-                    draggable="true" tabindex="0" data-drag-item="tf-1-a" data-drop-zone="tf-1-a"
-                    title="Seret ke chip Tidak untuk tukar jalur">
+              <button type="button" class="path-chip is-draggable ${b2.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
+                      draggable="true" data-action="swap-tf" data-index="1" data-drag-item="tf-1-a" data-drop-zone="tf-1-a"
+                      title="Ketuk atau seret ke chip Tidak untuk tukar jalur">
                 ${b2.swapTrueFalse ? 'Tidak!' : 'Ya'}
-              </span>
+              </button>
               ${RIGHT_ARROW_SVG}
               <div class="fl-side-proc${act('fl-b2-act')}${b2.swapTrueFalse ? ' is-swapped' : ''}">
                 diskon = ${Math.round(b2.rate * 100)}%
@@ -691,11 +709,11 @@
             </div>
           </div>
           <div class="fl-down-spine">
-            <span class="path-chip is-draggable ${b2.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
-                  draggable="true" tabindex="0" data-drag-item="tf-1-b" data-drop-zone="tf-1-b"
-                  title="Seret ke chip Ya untuk tukar jalur">
+            <button type="button" class="path-chip is-draggable ${b2.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
+                    draggable="true" data-action="swap-tf" data-index="1" data-drag-item="tf-1-b" data-drop-zone="tf-1-b"
+                    title="Ketuk atau seret ke chip Ya untuk tukar jalur">
               ${b2.swapTrueFalse ? 'Ya!' : 'Tidak'}
-            </span>
+            </button>
             ${DOWN_ARROW_SVG}
           </div>
         </div>
@@ -728,11 +746,11 @@
                 </div>
               </div>
               <div class="fl-right-arm">
-                <span class="path-chip is-draggable ${payCfg.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
-                      draggable="true" tabindex="0" data-drag-item="pay-a" data-drop-zone="pay-a"
-                      title="Seret ke chip Tidak untuk tukar jalur">
+                <button type="button" class="path-chip is-draggable ${payCfg.swapTrueFalse ? 'path-chip-false' : 'path-chip-true'}"
+                        draggable="true" data-action="swap-pay-tf" data-drag-item="pay-a" data-drop-zone="pay-a"
+                        title="Ketuk atau seret ke chip Tidak untuk tukar jalur">
                   ${payCfg.swapTrueFalse ? 'Tidak!' : 'Ya'}
-                </span>
+                </button>
                 ${RIGHT_ARROW_SVG}
                 <div class="fl-side-proc${act('fl-pay-true')}${payCfg.swapTrueFalse ? ' is-swapped' : ''}">
                   Kembalian
@@ -740,11 +758,11 @@
               </div>
             </div>
             <div class="fl-down-spine">
-              <span class="path-chip is-draggable ${payCfg.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
-                    draggable="true" tabindex="0" data-drag-item="pay-b" data-drop-zone="pay-b"
-                    title="Seret ke chip Ya untuk tukar jalur">
+              <button type="button" class="path-chip is-draggable ${payCfg.swapTrueFalse ? 'path-chip-false' : 'path-chip-else'}"
+                      draggable="true" data-action="swap-pay-tf" data-drag-item="pay-b" data-drop-zone="pay-b"
+                      title="Ketuk atau seret ke chip Ya untuk tukar jalur">
                 ${payCfg.swapTrueFalse ? 'Ya!' : 'Tidak'}
-              </span>
+              </button>
               ${DOWN_ARROW_SVG}
             </div>
           </div>
@@ -756,7 +774,7 @@
 
       this.flowEl.innerHTML = `
         <div class="dnd-tip-bar">
-          <span><strong>Flowchart Drag &amp; Drop:</strong> Seret belah ketupat syarat, kotak <code>totalBayar</code>, atau chip <strong>Ya/Tidak</strong> langsung di diagram!</span>
+          <span><strong>Seret atau Ketuk:</strong> Seret belah ketupat / kotak <code>totalBayar</code>, atau ketuk tombol <strong>Tukar / Ke Atas-Bawah / Ya-Tidak</strong> langsung di diagram!</span>
         </div>
         <div class="flowchart-wrap flowchart-canvas-grid" role="group" aria-label="Diagram Flowchart Interaktif Drag and Drop">
           <div class="fl-stack">

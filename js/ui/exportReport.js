@@ -98,6 +98,7 @@
       groupTag: cleanGroupTag(profile.groupNumber),
       profile,
       track,
+      connectorMode: (ctxState.logic && ctxState.logic.connectorMode) || 'else_if',
       missionSummary,
       completedMissions,
       pseudocode,
@@ -346,8 +347,168 @@
     return filename;
   }
 
+  function roundRectPath(ctx, x, y, w, h, r) {
+    const rad = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.lineTo(x + w - rad, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad);
+    ctx.quadraticCurveTo(x, y, x + rad, y);
+    ctx.closePath();
+  }
+
+  function fillRoundRect(ctx, x, y, w, h, r, fillStyle) {
+    roundRectPath(ctx, x, y, w, h, r);
+    ctx.fillStyle = fillStyle;
+    ctx.fill();
+  }
+
+  function strokeRoundRect(ctx, x, y, w, h, r, strokeStyle, lineWidth = 2) {
+    roundRectPath(ctx, x, y, w, h, r);
+    ctx.strokeStyle = strokeStyle;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+  }
+
+  function formatIndonesianDate(isoDate) {
+    const raw = String(isoDate || '').trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+    if (!m) return raw || '-';
+    const months = [
+      'Januari',
+      'Februari',
+      'Maret',
+      'April',
+      'Mei',
+      'Juni',
+      'Juli',
+      'Agustus',
+      'September',
+      'Oktober',
+      'November',
+      'Desember',
+    ];
+    const monthIdx = Number(m[2]) - 1;
+    const monthName = months[monthIdx] || m[2];
+    return `${m[3]} ${monthName} ${m[1]}`;
+  }
+
+  function formatLocalTimestamp(dateObj) {
+    const d = dateObj instanceof Date ? dateObj : new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function drawPixelCashierEmblem(ctx, x, y, size) {
+    fillRoundRect(ctx, x, y, size, size, 12, '#143570');
+    strokeRoundRect(ctx, x, y, size, size, 12, '#7DD3FC', 2.5);
+
+    const p = size / 24;
+    const px = (gx, gy, gw, gh, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(x + gx * p, y + gy * p, gw * p, gh * p);
+    };
+    // Thermal receipt slip on top
+    px(13, 3, 6, 5, '#F8FAFC');
+    px(14, 4, 4, 1, '#94A3B8');
+    px(14, 6, 3, 1, '#15803D');
+    // Monitor & register frame
+    px(4, 7, 16, 8, '#0B1220');
+    px(5, 8, 14, 6, '#1A61D5');
+    px(6, 9, 8, 4, '#7DD3FC');
+    px(7, 10, 4, 1.5, '#E0F2FE');
+    px(15, 9, 3, 4, '#FACC15');
+    // Cash drawer base
+    px(3, 15, 18, 6, '#0B1220');
+    px(4, 16, 16, 4, '#FACC15');
+    px(9, 17, 6, 2, '#92400E');
+  }
+
+  function drawHighlightedPseudoLine(ctx, lineText, x, y, baseFont, boldFont, italicFont) {
+    const tokenRe =
+      /(\/\/.*$|"[^"]*"|\b(?:MULAI|SELESAI)\b|\b(?:INPUT|TAMPILKAN)\b|\b(?:SELAIN ITU JIKA|SELAIN ITU|AKHIR JIKA|JIKA|MAKA)\b|\b(?:subtotal|diskon|totalBayar|uangBayar|kembalian|kurang|statusBayar)\b|\b\d+(?:\.\d+)?\b|>=|<=|>|<|=)/g;
+
+    let cursorX = x;
+    let lastIdx = 0;
+    let match = tokenRe.exec(lineText);
+
+    while (match !== null) {
+      if (match.index > lastIdx) {
+        const plainChunk = lineText.slice(lastIdx, match.index);
+        ctx.font = baseFont;
+        ctx.fillStyle = '#0F172A';
+        ctx.fillText(plainChunk, cursorX, y);
+        cursorX += ctx.measureText(plainChunk).width;
+      }
+
+      const tok = match[0];
+      let tokFont = baseFont;
+      let tokColor = '#0F172A';
+
+      if (tok.startsWith('//')) {
+        tokFont = italicFont;
+        tokColor = '#475569';
+      } else if (tok === 'MULAI' || tok === 'SELESAI') {
+        tokFont = boldFont;
+        tokColor = '#9D174D';
+      } else if (tok === 'INPUT' || tok === 'TAMPILKAN') {
+        tokFont = boldFont;
+        tokColor = '#166534';
+      } else if (
+        tok === 'JIKA' ||
+        tok === 'MAKA' ||
+        tok === 'SELAIN ITU JIKA' ||
+        tok === 'SELAIN ITU' ||
+        tok === 'AKHIR JIKA'
+      ) {
+        tokFont = boldFont;
+        tokColor = '#92400E';
+      } else if (
+        tok === 'subtotal' ||
+        tok === 'diskon' ||
+        tok === 'totalBayar' ||
+        tok === 'uangBayar' ||
+        tok === 'kembalian' ||
+        tok === 'kurang' ||
+        tok === 'statusBayar'
+      ) {
+        tokFont = boldFont;
+        tokColor = '#1D4ED8';
+      }
+
+      ctx.font = tokFont;
+      ctx.fillStyle = tokColor;
+      ctx.fillText(tok, cursorX, y);
+      cursorX += ctx.measureText(tok).width;
+
+      lastIdx = match.index + tok.length;
+      match = tokenRe.exec(lineText);
+    }
+
+    if (lastIdx < lineText.length) {
+      const tail = lineText.slice(lastIdx);
+      ctx.font = baseFont;
+      ctx.fillStyle = '#0F172A';
+      ctx.fillText(tail, cursorX, y);
+    }
+    ctx.font = baseFont;
+  }
+
+  function pdfEscapeAscii(str) {
+    return String(str || '')
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/\\/g, '\\\\')
+      .replace(/\(/g, '\\(')
+      .replace(/\)/g, '\\)');
+  }
+
   // Wraps an A4 canvas JPEG inside a standards-compliant PDF 1.4 binary with zero CDN dependencies.
-  function buildSinglePagePdfFromJpeg(jpegDataUrl, imgWidth, imgHeight) {
+  function buildSinglePagePdfFromJpeg(jpegDataUrl, imgWidth, imgHeight, pdfTitle) {
     const base64 = jpegDataUrl.split(',')[1];
     const rawStr = global.atob(base64);
     const jpegBytes = new Uint8Array(rawStr.length);
@@ -411,21 +572,33 @@
     pushBytes(streamBytes);
     pushStr('endstream\nendobj\n');
 
+    // 6: Document Info metadata
+    startObj(6);
+    pushStr(
+      `<< /Title (${pdfEscapeAscii(pdfTitle || 'Laporan Simulasi AlgoKantin')}) ` +
+        `/Creator (AlgoKantin: Kasir Bebas Bug) >>\nendobj\n`
+    );
+
     const xrefPos = cursor;
-    pushStr('xref\n0 6\n0000000000 65535 f \n');
-    for (let id = 1; id <= 5; id += 1) {
+    pushStr('xref\n0 7\n0000000000 65535 f \n');
+    for (let id = 1; id <= 6; id += 1) {
       pushStr(`${String(offsets[id]).padStart(10, '0')} 00000 n \n`);
     }
-    pushStr(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+    pushStr(`trailer\n<< /Size 7 /Root 1 0 R /Info 6 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
 
     return new Blob(chunks, { type: 'application/pdf' });
   }
 
-  // Renders clean print-ready A4 portrait report (1240x1754) and downloads genuine PDF.
-  function exportPdf(dataset) {
+  // Renders crisp 200 DPI A4 portrait report (1654x2339) into an offscreen canvas.
+  function renderPdfCanvas(dataset) {
     const fmt = AK.formatRp;
-    const W = 1240;
-    const H = 1754;
+    const W = 1654;
+    const H = 2339;
+    const M = 64;
+    const CW = W - M * 2;
+    const SANS = '"Plus Jakarta Sans", "Segoe UI", Arial, sans-serif';
+    const MONO = '"IBM Plex Mono", Consolas, "Courier New", monospace';
+
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -434,174 +607,456 @@
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, W, H);
 
-    // Header Banner
-    ctx.fillStyle = '#0D264C';
-    ctx.fillRect(48, 48, W - 96, 120);
-    ctx.fillStyle = '#1A61D5';
-    ctx.fillRect(48, 160, W - 96, 10);
+    // Header Masthead (y: 54 -> 202)
+    fillRoundRect(ctx, M, 54, CW, 148, 16, '#0D264C');
+    fillRoundRect(ctx, M, 188, CW, 14, 0, '#1A61D5');
+    ctx.fillStyle = '#7DD3FC';
+    ctx.fillRect(M + 16, 54, CW - 32, 4);
+
+    drawPixelCashierEmblem(ctx, M + 22, 78, 88);
+
+    ctx.fillStyle = '#7DD3FC';
+    ctx.font = `bold 17px ${MONO}`;
+    ctx.fillText('SMK NEGERI 2 SURAKARTA  |  DASAR-DASAR PPLG (KELAS X / FASE E)', M + 132, 95);
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = 'bold 30px "IBM Plex Mono", monospace';
-    ctx.fillText('LAPORAN SIMULASI ALGOKANTIN', 76, 100);
-    ctx.fillStyle = '#D9E8F7';
-    ctx.font = '18px "IBM Plex Mono", monospace';
-    ctx.fillText('SMK Negeri 2 Surakarta | Dasar-Dasar PPLG (Kelas X / Fase E)', 76, 136);
+    ctx.font = `bold 34px ${SANS}`;
+    ctx.fillText('LAPORAN PRAKTIK SIMULASI ALGOKANTIN', M + 132, 136);
 
-    const badgeBg = dataset.allClean ? '#15803D' : '#B45309';
-    ctx.fillStyle = badgeBg;
-    ctx.fillRect(W - 310, 74, 232, 54);
+    ctx.fillStyle = '#D9E8F7';
+    ctx.font = `18px ${SANS}`;
+    ctx.fillText(
+      'Pengujian Black-Box Algoritma Sekuensial & Percabangan Logika Kasir',
+      M + 132,
+      168
+    );
+
+    const stampW = 286;
+    const stampH = 92;
+    const stampX = W - M - stampW - 22;
+    const stampY = 76;
+    fillRoundRect(ctx, stampX, stampY, stampW, stampH, 12, dataset.allClean ? '#15803D' : '#B45309');
+    strokeRoundRect(ctx, stampX, stampY, stampW, stampH, 12, '#F8FAFC', 2.5);
     ctx.fillStyle = '#FFFFFF';
     ctx.textAlign = 'center';
-    ctx.font = 'bold 20px "IBM Plex Mono", monospace';
-    ctx.fillText(dataset.allClean ? 'BEBAS BUG (100%)' : `SKOR ${dataset.scoreText}`, W - 194, 108);
+    ctx.font = `bold 24px ${SANS}`;
+    ctx.fillText(dataset.allClean ? 'LULUS 100%' : `SKOR ${dataset.scoreText}`, stampX + stampW / 2, stampY + 42);
+    ctx.font = `bold 15px ${MONO}`;
+    ctx.fillText(
+      dataset.allClean ? 'KASIR BEBAS BUG' : 'PERLU PERBAIKAN',
+      stampX + stampW / 2,
+      stampY + 70
+    );
     ctx.textAlign = 'left';
 
-    // Section 1: Identity & Members
-    let y = 205;
-    ctx.fillStyle = '#D9E8F7';
-    ctx.fillRect(48, y, W - 96, 38);
-    ctx.fillStyle = '#0D264C';
-    ctx.font = 'bold 18px "IBM Plex Mono", monospace';
-    ctx.fillText('1. IDENTITAS & ANGGOTA KELOMPOK', 64, y + 25);
-    y += 56;
+    // Identity & Summary Cards Row (y: 222 -> 394)
+    const rowY = 222;
+    const rowH = 172;
+    const idW = 936;
+    const sumX = M + idW + 20;
+    const sumW = CW - idW - 20;
 
-    ctx.fillStyle = '#0F172A';
-    ctx.font = '17px "IBM Plex Mono", monospace';
-    ctx.fillText(`Nomor Kelompok : Kelompok ${dataset.groupTag}`, 64, y);
-    ctx.fillText(`Kelas / Jalur  : ${dataset.profile.className || 'X PPLG'} / Jalur ${dataset.track}`, 560, y);
-    y += 30;
-    ctx.fillText(`Tanggal Uji    : ${dataset.profile.date || '-'}`, 64, y);
-    ctx.fillText(`Skor Uji Batas : ${dataset.scoreText} (${dataset.allClean ? 'LULUS' : 'PERLU PERBAIKAN'})`, 560, y);
-    y += 34;
+    fillRoundRect(ctx, M, rowY, idW, rowH, 12, '#F8FAFC');
+    strokeRoundRect(ctx, M, rowY, idW, rowH, 12, '#CBD5E1', 2);
 
-    ctx.font = '16px monospace';
-    const memberLines = wrapLines(ctx, `Nama Anggota   : ${formatMembersSummary(dataset.profile)}`, W - 128);
-    memberLines.slice(0, 2).forEach((line) => {
-      ctx.fillText(line, 64, y);
-      y += 26;
-    });
+    ctx.fillStyle = '#1E3A8A';
+    ctx.font = `bold 16px ${SANS}`;
+    ctx.fillText('IDENTITAS KELOMPOK', M + 22, rowY + 30);
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(M + 22, rowY + 42);
+    ctx.lineTo(M + idW - 22, rowY + 42);
+    ctx.stroke();
 
-    // Section 2: Pseudocode
-    y += 42;
-    ctx.fillStyle = '#D9E8F7';
-    ctx.fillRect(48, y, W - 96, 38);
-    ctx.fillStyle = '#0D264C';
-    ctx.font = 'bold 18px "IBM Plex Mono", monospace';
-    ctx.fillText('2. PSEUDOCODE HASIL RAKITAN KELOMPOK', 64, y + 25);
-    y += 48;
-
-    const pLines = dataset.pseudocode.split('\n');
-    const pBoxH = Math.max(220, pLines.length * 22 + 24);
-    ctx.fillStyle = '#F8FAFC';
-    ctx.fillRect(48, y, W - 96, pBoxH);
-    ctx.strokeStyle = '#94A3B8';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(48, y, W - 96, pBoxH);
-
-    ctx.fillStyle = '#0F172A';
-    ctx.font = '15px "IBM Plex Mono", monospace';
-    pLines.forEach((line, idx) => {
-      ctx.fillText(`${String(idx + 1).padStart(2, ' ')}  ${line}`, 64, y + 28 + idx * 22);
-    });
-    y += pBoxH + 28;
-
-    // Section 3: Trace Table
-    ctx.fillStyle = '#D9E8F7';
-    ctx.fillRect(48, y, W - 96, 38);
-    ctx.fillStyle = '#0D264C';
-    ctx.font = 'bold 18px "IBM Plex Mono", monospace';
-    ctx.fillText(`3. HASIL PENGUJIAN BLACK-BOX (${dataset.totalCases} NILAI BATAS)`, 64, y + 25);
-    y += 46;
-
-    const colX = [60, 112, 340, 620, 995];
-    ctx.fillStyle = '#E2E8F0';
-    ctx.fillRect(48, y, W - 96, 36);
-    ctx.strokeStyle = '#0F172A';
-    ctx.strokeRect(48, y, W - 96, 36);
-    ctx.fillStyle = '#0F172A';
-    ctx.font = 'bold 15px "IBM Plex Mono", monospace';
-    ctx.fillText('No', colX[0], y + 24);
-    ctx.fillText('Input Uji', colX[1], y + 24);
-    ctx.fillText('Harapan Resmi', colX[2], y + 24);
-    ctx.fillText('Hasil Simulasi', colX[3], y + 24);
-    ctx.fillText('Status', colX[4], y + 24);
-    y += 36;
-
-    dataset.rows.forEach((row, idx) => {
-      const rh = 42;
-      ctx.fillStyle = idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF';
-      ctx.fillRect(48, y, W - 96, rh);
-      ctx.strokeStyle = '#CBD5E1';
-      ctx.strokeRect(48, y, W - 96, rh);
-
+    const drawIdField = (fx, fy, label, value) => {
+      ctx.fillStyle = '#475569';
+      ctx.font = `bold 15px ${SANS}`;
+      ctx.fillText(label, fx, fy);
       ctx.fillStyle = '#0F172A';
-      ctx.font = '14.5px "IBM Plex Mono", monospace';
-      ctx.fillText(String(row.no), colX[0], y + 26);
-      const inTxt = row.kind === 'payment' ? `Bayar ${fmt(row.uangBayar)}` : fmt(row.subtotal);
-      const expTxt =
-        row.kind === 'payment'
-          ? row.officialPayment
-          : `${fmt(row.officialDiskon)} / ${fmt(row.officialTotal)}`;
-      const actTxt =
-        row.status === 'BELUM'
-          ? 'Belum diuji'
-          : row.kind === 'payment'
-            ? row.simSummary
-            : `${fmt(row.simDiskon)} / ${fmt(row.simTotal)}`;
+      ctx.font = `bold 18px ${SANS}`;
+      ctx.fillText(value, fx + 148, fy);
+    };
 
-      ctx.fillText(inTxt, colX[1], y + 26);
-      ctx.fillText(expTxt, colX[2], y + 26);
-      ctx.fillText(actTxt.slice(0, 34), colX[3], y + 26);
+    drawIdField(M + 22, rowY + 72, 'Kelompok', `: Kelompok ${dataset.groupTag}`);
+    drawIdField(M + 470, rowY + 72, 'Kelas', `: ${dataset.profile.className || 'X PPLG'}`);
+    drawIdField(M + 22, rowY + 104, 'Tanggal Uji', `: ${formatIndonesianDate(dataset.profile.date)}`);
+    drawIdField(M + 470, rowY + 104, 'Jalur Aktif', `: Jalur ${dataset.track}`);
 
-      const sCol = row.status === 'OK' ? '#15803D' : row.status === 'BUG' ? '#B45309' : '#475569';
-      ctx.fillStyle = sCol;
-      ctx.fillRect(colX[4], y + 8, 92, 26);
+    ctx.fillStyle = '#475569';
+    ctx.font = `bold 15px ${SANS}`;
+    ctx.fillText('Anggota', M + 22, rowY + 136);
+    ctx.fillStyle = '#0F172A';
+    ctx.font = `17px ${SANS}`;
+    const memberWrapped = wrapLines(ctx, `: ${formatMembersSummary(dataset.profile)}`, idW - 188);
+    memberWrapped.slice(0, 2).forEach((line, idx) => {
+      ctx.fillText(line, M + 170, rowY + 136 + idx * 22);
+    });
+
+    // Right Summary Card
+    fillRoundRect(ctx, sumX, rowY, sumW, rowH, 12, '#EFF6FF');
+    strokeRoundRect(ctx, sumX, rowY, sumW, rowH, 12, '#93C5FD', 2);
+
+    ctx.fillStyle = '#1E3A8A';
+    ctx.font = `bold 16px ${SANS}`;
+    ctx.fillText('RINGKASAN CAPAIAN', sumX + 22, rowY + 30);
+
+    ctx.fillStyle = '#475569';
+    ctx.font = `15px ${SANS}`;
+    ctx.fillText('Skor Uji Batas', sumX + 22, rowY + 62);
+    ctx.fillText('Misi Modul Ajar', sumX + 286, rowY + 62);
+
+    ctx.fillStyle = '#1E3A8A';
+    ctx.font = `bold 32px ${MONO}`;
+    ctx.fillText(dataset.scoreText, sumX + 22, rowY + 102);
+    ctx.fillText(dataset.missionSummary, sumX + 286, rowY + 102);
+
+    const missions = Array.isArray(AK.MISSION_CASES) ? AK.MISSION_CASES : [];
+    const doneSet = new Set(Array.isArray(dataset.completedMissions) ? dataset.completedMissions : []);
+    const pillStartX = sumX + 22;
+    const pillY = rowY + 122;
+    const pillGap = 8;
+    const pillW = Math.floor((sumW - 44 - pillGap * 5) / 6);
+
+    for (let i = 0; i < 6; i += 1) {
+      const mItem = missions[i];
+      const mDone = mItem ? doneSet.has(mItem.id) : false;
+      const px = pillStartX + i * (pillW + pillGap);
+      fillRoundRect(ctx, px, pillY, pillW, 32, 7, mDone ? '#15803D' : '#E2E8F0');
+      ctx.fillStyle = mDone ? '#FFFFFF' : '#475569';
+      ctx.textAlign = 'center';
+      ctx.font = `bold 14px ${MONO}`;
+      ctx.fillText(mDone ? `K${i + 1} OK` : `K${i + 1}`, px + pillW / 2, pillY + 21);
+    }
+    ctx.textAlign = 'left';
+
+    function drawSectionHeader(numStr, titleStr, metaStr, secY) {
+      fillRoundRect(ctx, M, secY, 34, 34, 8, '#1A61D5');
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'center';
-      ctx.font = 'bold 14px "IBM Plex Mono", monospace';
-      ctx.fillText(row.status, colX[4] + 46, y + 26);
+      ctx.font = `bold 18px ${MONO}`;
+      ctx.fillText(numStr, M + 17, secY + 23);
       ctx.textAlign = 'left';
-      y += rh;
+
+      ctx.fillStyle = '#0D264C';
+      ctx.font = `bold 20px ${SANS}`;
+      ctx.fillText(titleStr, M + 48, secY + 24);
+
+      if (metaStr) {
+        ctx.fillStyle = '#475569';
+        ctx.textAlign = 'right';
+        ctx.font = `15px ${MONO}`;
+        ctx.fillText(metaStr, M + CW, secY + 23);
+        ctx.textAlign = 'left';
+      }
+
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(M, secY + 40);
+      ctx.lineTo(M + CW, secY + 40);
+      ctx.stroke();
+    }
+
+    // Section 1: Pseudocode (y = 414)
+    let y = 414;
+    const pLines = dataset.pseudocode.split('\n');
+    const modeLabel = dataset.connectorMode === 'separate_if' ? 'JIKA TERPISAH' : 'SELAIN ITU JIKA';
+    drawSectionHeader(
+      '1',
+      'PSEUDOCODE HASIL RAKITAN KELOMPOK',
+      `${pLines.length} baris | Mode: ${modeLabel}`,
+      y
+    );
+    y += 50;
+
+    const lineH = pLines.length > 16 ? 22 : 26;
+    const pBoxH = pLines.length * lineH + 28;
+    const gutterW = 60;
+
+    fillRoundRect(ctx, M, y, CW, pBoxH, 10, '#F8FAFC');
+    ctx.fillStyle = '#E2E8F0';
+    ctx.fillRect(M + 2, y + 2, gutterW, pBoxH - 4);
+    strokeRoundRect(ctx, M, y, CW, pBoxH, 10, '#CBD5E1', 2);
+
+    const codeBaseFont = `17px ${MONO}`;
+    const codeBoldFont = `bold 17px ${MONO}`;
+    const codeItalicFont = `italic 16.5px ${MONO}`;
+
+    pLines.forEach((line, idx) => {
+      const ly = y + 28 + idx * lineH;
+      ctx.fillStyle = '#475569';
+      ctx.textAlign = 'right';
+      ctx.font = `15px ${MONO}`;
+      ctx.fillText(String(idx + 1).padStart(2, '0'), M + gutterW - 12, ly);
+      ctx.textAlign = 'left';
+
+      drawHighlightedPseudoLine(
+        ctx,
+        line,
+        M + gutterW + 18,
+        ly,
+        codeBaseFont,
+        codeBoldFont,
+        codeItalicFont
+      );
+    });
+    y += pBoxH + 22;
+
+    // Section 2: Black-Box Trace Table
+    drawSectionHeader(
+      '2',
+      `HASIL PENGUJIAN BLACK-BOX (${dataset.totalCases} NILAI BATAS)`,
+      `Jalur ${dataset.track}`,
+      y
+    );
+    y += 50;
+
+    const tblX = M;
+    const tblW = CW;
+    const colWidths = [68, 372, 444, 482, 160];
+    const colStarts = [
+      tblX,
+      tblX + colWidths[0],
+      tblX + colWidths[0] + colWidths[1],
+      tblX + colWidths[0] + colWidths[1] + colWidths[2],
+      tblX + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3],
+    ];
+    const hdrH = 44;
+    const rh = dataset.rows.length > 6 ? 56 : 66;
+    const sumBarH = 38;
+    const tblTotalH = hdrH + dataset.rows.length * rh + sumBarH;
+
+    fillRoundRect(ctx, tblX, y, tblW, hdrH, 10, '#0D264C');
+    ctx.fillStyle = '#0D264C';
+    ctx.fillRect(tblX, y + hdrH - 12, tblW, 12);
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = `bold 16px ${SANS}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('No', colStarts[0] + colWidths[0] / 2, y + 28);
+    ctx.textAlign = 'left';
+    ctx.fillText('Input & Skenario Uji', colStarts[1] + 16, y + 28);
+    ctx.fillText('Aturan Resmi Kantin', colStarts[2] + 16, y + 28);
+    ctx.fillText('Hasil Mesin Kasir', colStarts[3] + 16, y + 28);
+    ctx.textAlign = 'center';
+    ctx.fillText('Status', colStarts[4] + colWidths[4] / 2, y + 28);
+    ctx.textAlign = 'left';
+
+    let rowY = y + hdrH;
+    dataset.rows.forEach((row, idx) => {
+      const isBugRow = row.status === 'BUG';
+      const rowBg = isBugRow ? '#FFFBEB' : idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF';
+      ctx.fillStyle = rowBg;
+      ctx.fillRect(tblX, rowY, tblW, rh);
+
+      ctx.strokeStyle = '#E2E8F0';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(tblX, rowY + rh);
+      ctx.lineTo(tblX + tblW, rowY + rh);
+      ctx.stroke();
+
+      const topBaseline = rowY + (rh > 60 ? 27 : 23);
+      const subBaseline = rowY + (rh > 60 ? 49 : 43);
+
+      // Col 0: No
+      ctx.fillStyle = '#0F172A';
+      ctx.textAlign = 'center';
+      ctx.font = `bold 17px ${MONO}`;
+      ctx.fillText(String(row.no), colStarts[0] + colWidths[0] / 2, topBaseline + 8);
+      ctx.textAlign = 'left';
+
+      // Col 1: Input & Scenario
+      const inMain = row.kind === 'payment' ? `Bayar ${fmt(row.uangBayar)}` : fmt(row.subtotal);
+      const inSub = row.kind === 'payment' ? 'Tagihan Rp40.000 (Jalur C)' : row.reason;
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `bold 17px ${MONO}`;
+      ctx.fillText(inMain, colStarts[1] + 16, topBaseline);
+      ctx.fillStyle = '#475569';
+      ctx.font = `14.5px ${SANS}`;
+      ctx.fillText(inSub, colStarts[1] + 16, subBaseline);
+
+      // Col 2: Official rule
+      const expMain =
+        row.kind === 'payment'
+          ? row.officialPayment
+          : `Diskon ${fmt(row.officialDiskon)}`;
+      const expSub =
+        row.kind === 'payment'
+          ? `Evaluasi: ${row.uangBayar >= row.officialTotal ? 'True (Cukup)' : 'False (Kurang)'}`
+          : `Total: ${fmt(row.officialTotal)}`;
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `bold 16.5px ${MONO}`;
+      ctx.fillText(expMain, colStarts[2] + 16, topBaseline);
+      ctx.fillStyle = '#475569';
+      ctx.font = `15px ${MONO}`;
+      ctx.fillText(expSub, colStarts[2] + 16, subBaseline);
+
+      // Col 3: Actual simulation
+      let actMain = 'Belum diuji';
+      let actSub = 'Jalankan uji nilai batas';
+      if (row.status !== 'BELUM') {
+        if (row.kind === 'payment') {
+          const parts = String(row.simSummary || '').split('|');
+          actMain = (parts[1] || row.simSummary || '-').trim();
+          actSub = `Evaluasi: ${(parts[0] || '-').trim()}`;
+        } else {
+          actMain = `Diskon ${fmt(row.simDiskon)}`;
+          actSub = `Total: ${fmt(row.simTotal)}`;
+        }
+      }
+      ctx.fillStyle = isBugRow ? '#B45309' : row.status === 'OK' ? '#15803D' : '#475569';
+      ctx.font = `bold 16.5px ${MONO}`;
+      ctx.fillText(actMain, colStarts[3] + 16, topBaseline);
+      ctx.fillStyle = isBugRow ? '#B45309' : '#475569';
+      ctx.font = `15px ${MONO}`;
+      ctx.fillText(actSub, colStarts[3] + 16, subBaseline);
+
+      // Col 4: Status Pill
+      const badgeBg =
+        row.status === 'OK' ? '#15803D' : row.status === 'BUG' ? '#B45309' : '#475569';
+      const badgeW = 98;
+      const badgeH = 30;
+      const badgeX = colStarts[4] + (colWidths[4] - badgeW) / 2;
+      const badgeY = rowY + (rh - badgeH) / 2;
+      fillRoundRect(ctx, badgeX, badgeY, badgeW, badgeH, 8, badgeBg);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.font = `bold 15px ${MONO}`;
+      ctx.fillText(row.status, badgeX + badgeW / 2, badgeY + 20);
+      ctx.textAlign = 'left';
+
+      rowY += rh;
     });
 
-    // Section 4: Debugging Notes
-    y += 28;
-    ctx.fillStyle = '#D9E8F7';
-    ctx.fillRect(48, y, W - 96, 38);
-    ctx.fillStyle = '#0D264C';
-    ctx.font = 'bold 18px "IBM Plex Mono", monospace';
-    ctx.fillText('4. CATATAN DEBUGGING JUJUR (LKPD HLM. 28)', 64, y + 25);
-    y += 56;
+    // Summary Bar below table
+    ctx.fillStyle = '#EFF6FF';
+    ctx.fillRect(tblX, rowY, tblW, sumBarH);
+    const pct = dataset.totalCases > 0 ? Math.round((dataset.okCount / dataset.totalCases) * 100) : 0;
+    ctx.fillStyle = '#1E3A8A';
+    ctx.font = `bold 16px ${SANS}`;
+    ctx.fillText(
+      `Ringkasan Uji: ${dataset.okCount} dari ${dataset.totalCases} uji nilai batas cocok aturan resmi (${pct}%).`,
+      tblX + 18,
+      rowY + 25
+    );
+
+    strokeRoundRect(ctx, tblX, y, tblW, tblTotalH, 10, '#94A3B8', 2);
+    y += tblTotalH + 22;
+
+    // Section 3: Catatan Debugging Jujur
+    drawSectionHeader(
+      '3',
+      'CATATAN DEBUGGING JUJUR (BLAMELESS DEBUGGING, LKPD HLM. 28)',
+      '',
+      y
+    );
+    y += 50;
 
     const notes = dataset.profile.debugNotes;
-    ctx.fillStyle = '#0F172A';
-    ctx.font = '16px monospace';
-    const blocks = [
-      `Data uji yang sempat gagal: ${notes.failedData || '-'}`,
-      `Penyebab galat logika: ${notes.bugCause || '-'}`,
-      `Langkah perbaikan yang dilakukan: ${notes.fixSteps || '-'}`,
+    const footerTopY = 2114;
+    const availH = Math.max(250, footerTopY - 24 - y);
+    const cardGap = 12;
+    const cardH = Math.min(122, Math.max(82, Math.floor((availH - cardGap * 2) / 3)));
+
+    const debugCards = [
+      {
+        title: 'Data Uji yang Sempat Gagal',
+        text: notes.failedData || '(Belum diisi kelompok)',
+        accent: '#1A61D5',
+      },
+      {
+        title: 'Penyebab Galat Logika',
+        text: notes.bugCause || '(Belum diisi kelompok)',
+        accent: '#B45309',
+      },
+      {
+        title: 'Langkah Perbaikan yang Dilakukan',
+        text: notes.fixSteps || '(Belum diisi kelompok)',
+        accent: '#15803D',
+      },
     ];
-    blocks.forEach((b) => {
-      wrapLines(ctx, b, W - 128).slice(0, 2).forEach((line) => {
-        ctx.fillText(line, 64, y);
-        y += 26;
-      });
-      y += 6;
+
+    debugCards.forEach((card, idx) => {
+      const cy = y + idx * (cardH + cardGap);
+      fillRoundRect(ctx, M, cy, CW, cardH, 10, '#F8FAFC');
+      strokeRoundRect(ctx, M, cy, CW, cardH, 10, '#CBD5E1', 2);
+      fillRoundRect(ctx, M + 2, cy + 2, 8, cardH - 4, 4, card.accent);
+
+      ctx.fillStyle = '#1E3A8A';
+      ctx.font = `bold 16px ${SANS}`;
+      ctx.fillText(card.title, M + 24, cy + 28);
+
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `17px ${SANS}`;
+      const maxNoteLines = cardH >= 106 ? 3 : 2;
+      wrapLines(ctx, card.text, CW - 48)
+        .slice(0, maxNoteLines)
+        .forEach((wl, lineIdx) => {
+          ctx.fillText(wl, M + 24, cy + 56 + lineIdx * 24);
+        });
     });
 
-    // Footer Verification Line
+    // Footer & Teacher Verification Block (y = 2114 -> 2284)
     ctx.strokeStyle = '#94A3B8';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(48, H - 110);
-    ctx.lineTo(W - 48, H - 110);
+    ctx.moveTo(M, footerTopY);
+    ctx.lineTo(W - M, footerTopY);
     ctx.stroke();
-    ctx.fillStyle = '#475569';
-    ctx.font = '14px "IBM Plex Mono", monospace';
-    ctx.fillText(`Dicetak dari AlgoKantin: Kasir Bebas Bug | ${dataset.timestamp.slice(0, 19).replace('T', ' ')}`, 48, H - 78);
-    ctx.fillText('Paraf Guru Pengampu: ________________________', W - 460, H - 78);
 
-    const jpegUrl = canvas.toDataURL('image/jpeg', 0.92);
-    const pdfBlob = buildSinglePagePdfFromJpeg(jpegUrl, W, H);
+    const localTimeStr = formatLocalTimestamp(new Date());
+    ctx.fillStyle = '#0F172A';
+    ctx.font = `bold 16px ${SANS}`;
+    ctx.fillText('Dokumen portofolio otomatis dari AlgoKantin: Kasir Bebas Bug', M, footerTopY + 34);
+
+    ctx.fillStyle = '#475569';
+    ctx.font = `15px ${MONO}`;
+    ctx.fillText(
+      `Waktu Cetak: ${localTimeStr}  |  Skor Uji: ${dataset.scoreText}  |  Progres Misi: ${dataset.missionSummary}`,
+      M,
+      footerTopY + 66
+    );
+    ctx.font = `15px ${SANS}`;
+    ctx.fillText(
+      'Aturan Resmi Kantin: >= Rp50.000 (Diskon 20%)  |  >= Rp25.000 (Diskon 10%)  |  < Rp25.000 (0%)',
+      M,
+      footerTopY + 98
+    );
+
+    const verifW = 410;
+    const verifH = 142;
+    const verifX = W - M - verifW;
+    const verifY = footerTopY + 18;
+    fillRoundRect(ctx, verifX, verifY, verifW, verifH, 10, '#FFFFFF');
+    fillRoundRect(ctx, verifX, verifY, verifW, 34, 10, '#F1F5F9');
+    ctx.fillStyle = '#F1F5F9';
+    ctx.fillRect(verifX, verifY + 22, verifW, 12);
+    strokeRoundRect(ctx, verifX, verifY, verifW, verifH, 10, '#94A3B8', 2);
+
+    ctx.fillStyle = '#0D264C';
+    ctx.font = `bold 15px ${SANS}`;
+    ctx.fillText('VERIFIKASI GURU PENGAMPU', verifX + 18, verifY + 23);
+
+    ctx.fillStyle = '#0F172A';
+    ctx.font = `16px ${SANS}`;
+    ctx.fillText('Nilai   :  _________ / 100', verifX + 18, verifY + 72);
+    ctx.fillText('Paraf  :  ________________________', verifX + 18, verifY + 114);
+
+    return canvas;
+  }
+
+  // Renders clean print-ready A4 portrait report (1654x2339) and downloads genuine PDF.
+  function exportPdf(dataset) {
+    const canvas = renderPdfCanvas(dataset);
+    const jpegUrl = canvas.toDataURL('image/jpeg', 0.96);
+    const pdfBlob = buildSinglePagePdfFromJpeg(
+      jpegUrl,
+      canvas.width,
+      canvas.height,
+      `Laporan AlgoKantin Kelompok ${dataset.groupTag}`
+    );
     const filename = `Laporan_AlgoKantin_Kelompok${dataset.groupTag}.pdf`;
     triggerDownload(pdfBlob, filename);
     return filename;
@@ -731,6 +1186,7 @@
 
   AK.ExportReport = {
     buildReportDataset,
+    renderPdfCanvas,
     exportPng,
     exportPdf,
     exportCsv,

@@ -58,9 +58,13 @@
     const saved = AK.Storage.loadState();
     const initialMission = AK.MISSION_CASES[0];
     const querySheetsUrl = readQuerySheetsUrl();
+    const resolvedMissionId =
+      saved && AK.MISSION_CASES.some((m) => m.id === saved.activeMissionId)
+        ? saved.activeMissionId
+        : initialMission.id;
 
     const state = {
-      activeMissionId: saved ? saved.activeMissionId : initialMission.id,
+      activeMissionId: resolvedMissionId,
       completedMissions: saved ? saved.completedMissions : [],
       track: saved ? saved.track : initialMission.track,
       logic: saved ? saved.logic : initialMission.buildLogic(),
@@ -128,6 +132,7 @@
       canvasOverlay: byId('canvas-status-overlay'),
       canvasOverlayText: byId('canvas-overlay-text'),
 
+      varStrip: byId('var-strip'),
       varSubtotal: byId('var-subtotal'),
       varDiskon: byId('var-diskon'),
       varDiskonBox: byId('var-diskon-box'),
@@ -154,7 +159,9 @@
       debugDetail: byId('debug-detail'),
       impactCard: byId('impact-card'),
 
-      traceTbody: byId('trace-tbody'),
+      traceList: byId('trace-list'),
+      mobileTracePill: byId('mobile-trace-pill'),
+      mobileZoneLinks: document.querySelectorAll('[data-zone-link]'),
       staleNotice: byId('trace-stale-notice'),
       btnRetestAll: byId('btn-retest-all'),
       scoreEl: byId('trace-score'),
@@ -235,7 +242,6 @@
     }
 
     function getActiveMission() {
-      if (state.activeMissionId === 'free') return null;
       return AK.getMissionById(state.activeMissionId);
     }
 
@@ -285,19 +291,6 @@
       state.currentTrace = null;
       state.currentStepIdx = -1;
 
-      if (missionId === 'free') {
-        state.activeMissionId = 'free';
-        state.logic = AK.createCanonicalLogic();
-        state.selectedCaseId = 5;
-        stage.resetIdle();
-        updateVariableMonitor(null, null);
-        renderIdleFeedback();
-        persist();
-        renderAll();
-        showToast('Mode Bebas aktif: eksperimen logika & jalur secara bebas.');
-        return;
-      }
-
       const mission = AK.getMissionById(missionId);
       state.activeMissionId = mission.id;
       state.track = mission.track;
@@ -319,7 +312,6 @@
     function renderMissionUI() {
       const missions = AK.MISSION_CASES;
       const doneSet = new Set(state.completedMissions);
-      const isFree = state.activeMissionId === 'free';
       const activeMission = getActiveMission();
 
       els.missionProgressBadge.textContent = `Selesai: ${doneSet.size}/${missions.length} Kasus`;
@@ -334,9 +326,6 @@
           const prefix = isSolved ? '[OK] ' : '';
           return `<button type="button" class="${classes.join(' ')}" data-mission-id="${m.id}" aria-pressed="${isActive}">${prefix}Kasus ${m.number}</button>`;
         })
-        .concat([
-          `<button type="button" class="mission-pill${isFree ? ' is-active' : ''}" data-mission-id="free" aria-pressed="${isFree}">Mode Bebas</button>`,
-        ])
         .join('');
 
       els.missionPills.innerHTML = pillsHtml;
@@ -347,26 +336,15 @@
         });
       });
 
-      if (activeMission) {
-        const solved = doneSet.has(activeMission.id);
-        els.missionBadge.textContent = solved ? `${activeMission.badge} (LULUS)` : activeMission.badge;
-        els.missionBadge.className = solved ? 'mission-badge is-solved' : 'mission-badge';
-        els.missionTitle.textContent = activeMission.title;
-        els.missionStory.textContent = activeMission.story;
-        els.missionObjective.innerHTML = `<strong>Tugas:</strong> ${activeMission.objective}`;
-        els.btnMissionDemo.hidden = false;
-      } else {
-        els.missionBadge.textContent = 'MODE BEBAS';
-        els.missionBadge.className = 'mission-badge';
-        els.missionTitle.textContent = 'Eksperimen Bebas Mesin Kasir Kantin';
-        els.missionStory.textContent =
-          'Ubah blok sekuensial dan percabangan secara bebas di Jalur A, B, atau C, lalu uji dengan 6/9 nilai batas atau nominal bebas.';
-        els.missionObjective.innerHTML =
-          '<strong>Tip:</strong> Klik salah satu tombol <strong>Kasus 1..6</strong> di atas jika ingin mengerjakan misi perbaikan bug.';
-        els.btnMissionDemo.hidden = true;
-      }
+      const solved = doneSet.has(activeMission.id);
+      els.missionBadge.textContent = solved ? `${activeMission.badge} (LULUS)` : activeMission.badge;
+      els.missionBadge.className = solved ? 'mission-badge is-solved' : 'mission-badge';
+      els.missionTitle.textContent = activeMission.title;
+      els.missionStory.textContent = activeMission.story;
+      els.missionObjective.innerHTML = `<strong>Tugas:</strong> ${activeMission.objective}`;
+      els.btnMissionDemo.hidden = false;
 
-      if (state.missionJustWon && activeMission) {
+      if (state.missionJustWon) {
         const idx = missions.findIndex((m) => m.id === activeMission.id);
         const nextMission = missions[idx + 1] || missions.find((m) => !doneSet.has(m.id));
         const allDone = doneSet.size >= missions.length;
@@ -447,12 +425,9 @@
       els.blamelessBox.className = 'blameless-box';
       els.blamelessStatus.className = 'status-badge status-idle';
       els.blamelessStatus.textContent = 'SIAP';
-      els.blamelessTitle.textContent = activeMission
-        ? `Siap Menyelidiki Kasus ${activeMission.number}`
-        : 'Siap Menguji Kasir Kantin';
-      els.debugDetail.textContent = activeMission
-        ? 'Klik Lihat Bug Kasus Ini untuk melihat galatnya, perbaiki blok di sebelah kiri, lalu klik Uji Nilai Batas.'
-        : 'Atur blok di sebelah kiri lalu klik Jalankan 1 Pembeli, Step Trace, atau Uji 6 Nilai Batas.';
+      els.blamelessTitle.textContent = `Siap Menyelidiki Kasus ${activeMission.number}`;
+      els.debugDetail.textContent =
+        'Klik Lihat Bug Kasus Ini untuk melihat galatnya, perbaiki blok di Meja Rakit Logika, lalu klik Uji Nilai Batas.';
       els.impactCard.hidden = true;
     }
 
@@ -710,13 +685,9 @@
           if (action === 'reset-mission') {
             pushUndoSnapshot();
             const activeMission = getActiveMission();
-            state.logic = activeMission ? activeMission.buildLogic() : AK.createCanonicalLogic();
+            state.logic = activeMission.buildLogic();
             markLogicChanged();
-            showToast(
-              activeMission
-                ? `Blok dikembalikan ke kondisi awal Kasus ${activeMission.number}.`
-                : 'Blok logika direset ke standar bebas bug.'
-            );
+            showToast(`Blok dikembalikan ke kondisi awal Kasus ${activeMission.number}.`);
             return;
           }
           if (action === 'load-jalur-a-drill') {
@@ -790,7 +761,8 @@
 
     const traceTable = new AK.TraceTableUI(
       {
-        tbody: els.traceTbody,
+        listEl: els.traceList,
+        mobilePillEl: els.mobileTracePill,
         staleNotice: els.staleNotice,
         scoreEl: els.scoreEl,
         cleanStampEl: els.cleanStampEl,
@@ -807,6 +779,21 @@
         },
       }
     );
+
+    function syncDesktopColumnHeights() {
+      const grid = byId('workspace-grid');
+      const stageEl = byId('zone-stage');
+      if (!grid || !stageEl) return;
+      if (global.innerWidth >= 1220) {
+        const stageRect = stageEl.getBoundingClientRect();
+        const h = Math.ceil(stageRect.height);
+        if (h > 320) {
+          grid.style.setProperty('--stage-panel-h', `${h}px`);
+        }
+      } else {
+        grid.style.removeProperty('--stage-panel-h');
+      }
+    }
 
     function renderAll() {
       const activeStep =
@@ -825,7 +812,11 @@
       });
       els.freePayWrap.hidden = state.track !== 'C';
       els.varPayBox.hidden = state.track !== 'C';
+      if (els.varStrip) {
+        els.varStrip.classList.toggle('is-jalur-c', state.track === 'C');
+      }
       updateControlButtons();
+      syncDesktopColumnHeights();
     }
 
     function setTrack(newTrack) {
@@ -865,12 +856,69 @@
       selectMission(nextId, true);
     });
 
+    function closeMobileHudMenu() {
+      if (!els.hudControls.classList.contains('is-open')) return;
+      els.hudControls.classList.remove('is-open');
+      els.hudMenuToggle.setAttribute('aria-expanded', 'false');
+    }
+
     els.hudMenuToggle.addEventListener('click', () => {
       const open = !els.hudControls.classList.contains('is-open');
       els.hudControls.classList.toggle('is-open', open);
       els.hudMenuToggle.setAttribute('aria-expanded', String(open));
       sfx.playClick();
     });
+
+    els.hudControls.addEventListener('click', (e) => {
+      if (e.target.closest('button')) {
+        closeMobileHudMenu();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (els.hudControls.classList.contains('is-open') && !e.target.closest('.hud-header')) {
+        closeMobileHudMenu();
+      }
+    });
+
+    function setActiveZoneLink(zoneId) {
+      if (!els.mobileZoneLinks || els.mobileZoneLinks.length === 0) return;
+      els.mobileZoneLinks.forEach((link) => {
+        const isCurrent = link.dataset.zoneLink === zoneId;
+        link.classList.toggle('is-active', isCurrent);
+        if (isCurrent) {
+          link.setAttribute('aria-current', 'location');
+        } else {
+          link.removeAttribute('aria-current');
+        }
+      });
+    }
+
+    if (els.mobileZoneLinks && els.mobileZoneLinks.length > 0) {
+      els.mobileZoneLinks.forEach((link) => {
+        link.addEventListener('click', () => {
+          setActiveZoneLink(link.dataset.zoneLink);
+        });
+      });
+
+      if ('IntersectionObserver' in global) {
+        const observedZones = ['zone-stage', 'zone-workbench', 'zone-trace']
+          .map((id) => byId(id))
+          .filter(Boolean);
+        const zoneObserver = new global.IntersectionObserver(
+          (entries) => {
+            const visible = entries
+              .filter((entry) => entry.isIntersecting)
+              .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+            if (visible && visible.target && visible.target.id) {
+              setActiveZoneLink(visible.target.id);
+            }
+          },
+          { rootMargin: '-28% 0px -52% 0px', threshold: [0.01, 0.25] }
+        );
+        observedZones.forEach((zone) => zoneObserver.observe(zone));
+      }
+    }
 
     function syncBgmButton() {
       if (!els.btnBgm) return;
@@ -1084,7 +1132,7 @@
           uangBayar: payVal !== null ? Math.round(payVal) : null,
           foodIndex: AK.pickFoodIndexForSubtotal(subVal),
           spriteId: 'student_04',
-          buyerName: 'Uji Bebas',
+          buyerName: 'Uji Nominal',
         },
         'single'
       );
@@ -1261,9 +1309,19 @@
     const restoredTab = byId(state.activeTab);
     if (restoredTab) activateTab(restoredTab, false);
 
+    const stagePanelEl = byId('zone-stage');
+    if (stagePanelEl && 'ResizeObserver' in global) {
+      const stageResizeObserver = new global.ResizeObserver(() => {
+        syncDesktopColumnHeights();
+      });
+      stageResizeObserver.observe(stagePanelEl);
+    }
+    global.addEventListener('resize', syncDesktopColumnHeights);
+
     updateVariableMonitor(null, null);
     renderIdleFeedback();
     renderAll();
+    global.requestAnimationFrame(syncDesktopColumnHeights);
     if (saved) {
       showToast('Pekerjaan terakhirmu dipulihkan otomatis dari penyimpanan lokal.');
     } else {
