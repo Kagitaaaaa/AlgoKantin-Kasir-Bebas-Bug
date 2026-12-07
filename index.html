@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AlgoKantin: Kasir Bebas Bug - Simulasi Algoritma PPLG</title>
+  <meta name="description" content="Media pembelajaran simulasi interaktif 2D HTML5 untuk merakit dan men-debug algoritma sekuensial serta percabangan logika kasir kantin SMK Negeri 2 Surakarta." />
+  <link rel="icon" type="image/png" href="./assets/ui/logo-algokantin.png" />
+  <link rel="stylesheet" href="./styles/theme-retro.css" />
+  <script defer src="./js/data/testCases.js"></script>
+  <script defer src="./js/data/presets.js"></script>
+  <script defer src="./js/data/dialogue.js"></script>
+  <script defer src="./js/engine/evaluator.js"></script>
+  <script defer src="./js/engine/bugAnalyzer.js"></script>
+  <script defer src="./js/engine/pseudocodeGen.js"></script>
+  <script defer src="./js/stage/sfx8bit.js"></script>
+  <script defer src="./js/stage/canteenCanvas.js"></script>
+  <script defer src="./js/save/storage.js"></script>
+  <script defer src="./js/ui/workbench.js"></script>
+  <script defer src="./js/ui/traceTable.js"></script>
+  <script defer src="./js/ui/exportReport.js"></script>
+  <script defer src="./js/app.js"></script>
+</head>
+<body>
+  <a href="#main-workspace" class="skip-link">Langsung ke area simulasi</a>
+
+  <div class="app-container">
+  <header class="hud-header">
+    <div class="hud-inner">
+      <div class="brand-group">
+        <img src="./assets/ui/logo-algokantin.png" alt="Logo AlgoKantin" width="44" height="44" class="brand-logo-img" />
+        <h1 class="brand-title"><span class="brand-cyan">AlgoKantin:</span> Kasir Bebas Bug</h1>
+      </div>
+
+      <button type="button" id="btn-mobile-menu" class="btn btn-primary hud-menu-toggle" aria-expanded="false" aria-controls="hud-controls">
+        Menu
+      </button>
+
+      <nav id="hud-controls" class="hud-controls" aria-label="Kontrol utama simulasi">
+        <div class="track-switcher" role="group" aria-label="Pilih jalur diferensiasi">
+          <button type="button" class="btn track-btn" data-track="A" aria-pressed="false" title="Jalur A Pendampingan">Jalur A</button>
+          <button type="button" class="btn track-btn" data-track="B" aria-pressed="true" title="Jalur B Reguler">Jalur B</button>
+          <button type="button" class="btn track-btn" data-track="C" aria-pressed="false" title="Jalur C Pengayaan (+ uangBayar)">Jalur C</button>
+        </div>
+
+        <button type="button" id="btn-open-guide" class="btn btn-amber">
+          Cara Main
+        </button>
+
+        <button type="button" id="btn-toggle-bgm" class="btn btn-secondary" aria-pressed="true">
+          <span class="bgm-label">BGM: ON</span>
+        </button>
+
+        <button type="button" id="btn-toggle-sfx" class="btn btn-secondary" aria-pressed="true">
+          <span class="sfx-label">SFX: ON</span>
+        </button>
+
+        <button type="button" id="btn-open-export" class="btn btn-cyan">
+          Sheets &amp; PDF
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Langsung menyajikan 6 Misi Kasus dari Modul Ajar tanpa Mode Guru yang membingungkan -->
+  <section id="mission-bar-section" class="mission-section" aria-label="Daftar misi kasus perbaikan kasir">
+    <div class="mission-shell">
+      <div class="mission-top-row">
+        <div class="mission-pills-group">
+          <svg class="px-icon px-icon-lg" viewBox="0 0 24 24" width="26" height="26" shape-rendering="crispEdges" aria-hidden="true">
+            <rect x="6" y="2" width="12" height="2" fill="#0B1220" />
+            <rect x="4" y="4" width="2" height="7" fill="#0B1220" />
+            <rect x="18" y="4" width="2" height="7" fill="#0B1220" />
+            <rect x="2" y="5" width="2" height="4" fill="#0B1220" />
+            <rect x="20" y="5" width="2" height="4" fill="#0B1220" />
+            <rect x="6" y="4" width="12" height="8" fill="#FACC15" />
+            <rect x="7" y="4" width="4" height="5" fill="#FEF08A" />
+            <rect x="14" y="5" width="3" height="6" fill="#CA8A04" />
+            <rect x="4" y="6" width="2" height="3" fill="#FACC15" />
+            <rect x="18" y="6" width="2" height="3" fill="#CA8A04" />
+            <rect x="6" y="12" width="12" height="2" fill="#0B1220" />
+            <rect x="10" y="14" width="4" height="4" fill="#FACC15" />
+            <rect x="9" y="14" width="1" height="4" fill="#0B1220" />
+            <rect x="14" y="14" width="1" height="4" fill="#0B1220" />
+            <rect x="6" y="18" width="12" height="4" fill="#0B1220" />
+            <rect x="7" y="19" width="10" height="2" fill="#CA8A04" />
+          </svg>
+          <div id="mission-pills" class="mission-pills" role="group" aria-label="Pilih kasus perbaikan"></div>
+        </div>
+        <div class="mission-meta-group">
+          <span id="autosave-badge" class="autosave-badge" role="status" aria-live="polite">Tersimpan Otomatis</span>
+          <span id="mission-progress-badge" class="mission-progress-badge">Selesai: 0/6 Kasus</span>
+          <button type="button" id="btn-reset-all-progress" class="btn btn-secondary btn-xs">Reset Progres</button>
+        </div>
+      </div>
+
+      <div id="mission-card" class="mission-card">
+        <div class="mission-card-main">
+          <div class="mission-card-head">
+            <span id="mission-badge" class="mission-badge">KASUS 1 / 6</span>
+            <h2 id="mission-title" class="mission-title">Memuat misi kasus...</h2>
+          </div>
+          <p id="mission-story" class="mission-story"></p>
+          <p id="mission-objective" class="mission-objective"></p>
+        </div>
+        <div class="mission-card-actions">
+          <button type="button" id="btn-mission-demo" class="btn btn-amber btn-sm">Lihat Bug Kasus Ini</button>
+        </div>
+      </div>
+
+      <div id="mission-win-bar" class="mission-win-bar" hidden role="status" aria-live="polite">
+        <div class="mission-win-text">
+          <span class="status-badge status-ok">LULUS!</span>
+          <strong id="mission-win-msg">Kasus berhasil diperbaiki! Semua pembeli senang.</strong>
+        </div>
+        <div class="btn-row">
+          <button type="button" id="btn-next-mission" class="btn btn-primary btn-sm">Lanjut Kasus Berikutnya</button>
+          <button type="button" id="btn-win-export" class="btn btn-ok btn-sm">Kirim ke Spreadsheet &amp; Unduh PDF</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="mobile-zone-nav" aria-label="Lompat cepat zona">
+    <a href="#zone-stage">Panggung 2D</a>
+    <a href="#zone-workbench">Rakit Logika</a>
+    <a href="#zone-trace">Trace Table</a>
+  </nav>
+
+  <main id="main-workspace" tabindex="-1">
+    <div id="workspace-grid" class="workspace-shell">
+      <!-- Zona kiri: meja rakit logika dengan Drag & Drop + Flowchart & Pseudocode sinkron -->
+      <section id="zone-workbench" class="zone-panel" aria-labelledby="workbench-heading">
+        <div class="panel-bar">
+          <div class="panel-title-wrap">
+            <svg class="px-icon px-icon-lg" viewBox="0 0 24 24" width="26" height="26" shape-rendering="crispEdges" aria-hidden="true">
+              <rect x="5" y="1" width="14" height="6" fill="#0B1220" />
+              <rect x="6" y="2" width="12" height="4" fill="#F9A8D4" />
+              <rect x="7" y="2" width="5" height="2" fill="#FFF1F2" />
+              <rect x="11" y="7" width="2" height="2" fill="#F8FAFC" />
+              <polygon points="12,8 22,13 12,18 2,13" fill="#0B1220" />
+              <polygon points="12,9.5 19.5,13 12,16.5 4.5,13" fill="#FACC15" />
+              <rect x="10" y="12" width="4" height="2" fill="#FEF08A" />
+              <rect x="11" y="18" width="2" height="1" fill="#F8FAFC" />
+              <rect x="3" y="19" width="18" height="5" fill="#0B1220" />
+              <rect x="4" y="20" width="16" height="3" fill="#4ADE80" />
+              <rect x="5" y="20" width="7" height="1" fill="#BBF7D0" />
+            </svg>
+            <h2 id="workbench-heading" class="panel-title">Meja Rakit Logika</h2>
+          </div>
+          <div class="btn-row">
+            <button type="button" id="btn-wb-undo" class="btn btn-secondary btn-sm" disabled>Undo</button>
+            <button type="button" id="btn-wb-reset" class="btn btn-secondary btn-sm">Reset Kasus</button>
+          </div>
+        </div>
+
+        <div class="tab-bar" role="tablist" aria-label="Tampilan logika kasir">
+          <button type="button" role="tab" id="tab-blocks" class="tab-btn" aria-selected="true" aria-controls="panel-blocks" tabindex="0">Blok</button>
+          <button type="button" role="tab" id="tab-flowchart" class="tab-btn" aria-selected="false" aria-controls="panel-flowchart" tabindex="-1">Flowchart</button>
+          <button type="button" role="tab" id="tab-pseudocode" class="tab-btn" aria-selected="false" aria-controls="panel-pseudocode" tabindex="-1">Pseudocode</button>
+          <button type="button" role="tab" id="tab-help" class="tab-btn" aria-selected="false" aria-controls="panel-help" tabindex="-1">Bantuan</button>
+        </div>
+
+        <div id="panel-blocks" class="tab-panel" role="tabpanel" aria-labelledby="tab-blocks"></div>
+        <div id="panel-flowchart" class="tab-panel" role="tabpanel" aria-labelledby="tab-flowchart" hidden></div>
+        <div id="panel-pseudocode" class="tab-panel" role="tabpanel" aria-labelledby="tab-pseudocode" hidden></div>
+        <div id="panel-help" class="tab-panel" role="tabpanel" aria-labelledby="tab-help" hidden></div>
+      </section>
+
+      <!-- Zona kanan: panggung kantin antrean FIFO & trace table -->
+      <div class="right-stack">
+        <section id="zone-stage" class="zone-panel" aria-labelledby="stage-heading">
+          <div class="panel-bar">
+            <div class="panel-title-wrap">
+              <svg class="px-icon px-icon-lg" viewBox="0 0 24 24" width="26" height="26" shape-rendering="crispEdges" aria-hidden="true">
+                <rect x="2" y="2" width="20" height="20" fill="#0B1220" />
+                <rect x="3" y="3" width="4" height="5" fill="#FACC15" />
+                <rect x="7" y="3" width="5" height="5" fill="#FFFFFF" />
+                <rect x="12" y="3" width="5" height="5" fill="#FACC15" />
+                <rect x="17" y="3" width="4" height="5" fill="#FFFFFF" />
+                <rect x="3" y="8" width="18" height="1" fill="#0B1220" />
+                <rect x="4" y="9" width="16" height="7" fill="#7DD3FC" />
+                <rect x="5" y="10" width="4" height="3" fill="#E0F2FE" />
+                <rect x="14" y="11" width="5" height="5" fill="#FDE047" />
+                <rect x="3" y="16" width="18" height="5" fill="#92400E" />
+                <rect x="4" y="17" width="16" height="1" fill="#D97706" />
+              </svg>
+              <h2 id="stage-heading" class="panel-title">Panggung Kantin Sekolah 2D</h2>
+            </div>
+            <button type="button" id="btn-pause-stage" class="btn btn-secondary btn-sm" aria-pressed="false">Jeda Animasi</button>
+          </div>
+
+          <div class="stage-card">
+            <div class="canvas-hero-wrap">
+              <span class="stage-corner stage-corner-tl" aria-hidden="true"></span>
+              <span class="stage-corner stage-corner-tr" aria-hidden="true"></span>
+              <span class="stage-corner stage-corner-bl" aria-hidden="true"></span>
+              <span class="stage-corner stage-corner-br" aria-hidden="true"></span>
+              <canvas id="canteen-canvas" width="1376" height="768" aria-label="Panggung simulasi antrean kantin sekolah 2D pixel art"></canvas>
+              <div id="canvas-status-overlay" class="canvas-status-overlay" role="status" aria-live="polite">
+                <span id="canvas-overlay-text">Memuat panggung kantin pixel...</span>
+              </div>
+            </div>
+
+            <div class="stage-controls-deck">
+              <div class="action-bar">
+                <div class="btn-row">
+                  <button type="button" id="btn-run-one" class="btn btn-ok">Jalankan 1 Pembeli</button>
+                  <button type="button" id="btn-step-trace" class="btn btn-cyan">Step Trace</button>
+                  <button type="button" id="btn-run-all" class="btn btn-primary">Uji 6 Nilai Batas</button>
+                  <button type="button" id="btn-stop-sim" class="btn btn-secondary">Reset Stage</button>
+                </div>
+                <div class="speed-control">
+                  <label for="sim-speed-select">Kecepatan</label>
+                  <select id="sim-speed-select" class="px-select">
+                    <option value="0.5">0.5x</option>
+                    <option value="1" selected>1x</option>
+                    <option value="2">2x</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="var-strip" aria-label="Monitor variabel live">
+                <div class="var-pill">
+                  <span class="var-pill-label">subtotal</span>
+                  <span id="var-subtotal" class="var-pill-value">-</span>
+                </div>
+                <div id="var-diskon-box" class="var-pill">
+                  <span class="var-pill-label">diskon</span>
+                  <span id="var-diskon" class="var-pill-value">-</span>
+                  <span id="var-diskon-overwrite" class="overwrite-note" hidden></span>
+                </div>
+                <div class="var-pill">
+                  <span class="var-pill-label">totalBayar</span>
+                  <span id="var-total" class="var-pill-value">-</span>
+                </div>
+                <div id="var-pay-box" class="var-pill" hidden>
+                  <span class="var-pill-label">uangBayar</span>
+                  <span id="var-pay" class="var-pill-value">-</span>
+                </div>
+              </div>
+
+              <div id="blameless-box" class="blameless-box" role="region" aria-live="polite" aria-label="Diagnosis Blameless Debugging">
+                <div class="blameless-top">
+                  <strong id="blameless-title">Siap Memperbaiki Mesin Kasir</strong>
+                  <span id="blameless-status" class="status-badge status-idle">SIAP</span>
+                </div>
+                <p id="debug-detail" class="debug-detail">Klik Lihat Bug Kasus Ini atau Uji 6 Nilai Batas untuk mengecek bug, lalu perbaiki blok di kiri.</p>
+                <div id="impact-card" class="impact-card" hidden></div>
+              </div>
+
+              <form id="free-input-form" class="free-input-bar" novalidate>
+                <div class="free-field">
+                  <label for="free-subtotal">Uji Bebas subtotal (Rp)</label>
+                  <input id="free-subtotal" type="number" min="0" step="any" placeholder="misal 80000" value="80000" />
+                </div>
+                <div id="free-pay-wrap" class="free-field" hidden>
+                  <label for="free-pay">uangBayar (Rp)</label>
+                  <input id="free-pay" type="number" min="0" step="any" placeholder="misal 70000" value="70000" />
+                </div>
+                <button type="submit" class="btn btn-primary">Uji Nominal</button>
+                <p id="free-input-error" class="inline-error" role="alert" hidden></p>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <section id="zone-trace" class="zone-panel" aria-labelledby="trace-title">
+          <div class="panel-bar">
+            <div class="panel-title-wrap">
+              <svg class="px-icon px-icon-lg" viewBox="0 0 24 24" width="26" height="26" shape-rendering="crispEdges" aria-hidden="true">
+                <rect x="4" y="3" width="16" height="20" fill="#0B1220" />
+                <rect x="8" y="1" width="8" height="4" fill="#0B1220" />
+                <rect x="9" y="2" width="6" height="2" fill="#FACC15" />
+                <rect x="5" y="5" width="14" height="17" fill="#F8FAFC" />
+                <rect x="7" y="8" width="3" height="3" fill="#15803D" />
+                <rect x="11" y="9" width="6" height="2" fill="#1E3A6E" />
+                <rect x="7" y="13" width="3" height="3" fill="#15803D" />
+                <rect x="11" y="14" width="6" height="2" fill="#1E3A6E" />
+                <rect x="7" y="18" width="3" height="2" fill="#1A61D5" />
+                <rect x="11" y="18" width="6" height="2" fill="#64748B" />
+              </svg>
+              <h2 id="trace-title" class="panel-title">Uji 6 Nilai Batas (Trace Table)</h2>
+            </div>
+            <div class="score-readout">
+              <span id="trace-score">Skor: 0/6 Lulus</span>
+              <span id="trace-clean-stamp" class="clean-stamp" hidden>KASIR BEBAS BUG</span>
+            </div>
+          </div>
+
+          <div class="trace-body">
+            <div id="trace-stale-notice" class="stale-notice" hidden role="status">
+              <span>Logika baru saja diubah. Klik Uji Ulang agar skor tetap akurat.</span>
+              <button type="button" id="btn-retest-all" class="btn btn-amber btn-sm">Uji Ulang Semua</button>
+            </div>
+
+            <div class="table-scroll-wrap">
+              <table class="trace-table">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Input</th>
+                    <th scope="col">Aturan Resmi</th>
+                    <th scope="col">Hasil Mesin</th>
+                    <th scope="col">Status &amp; Uji</th>
+                  </tr>
+                </thead>
+                <tbody id="trace-tbody"></tbody>
+              </table>
+            </div>
+
+            <div class="trace-footer">
+              <span class="trace-tip">Selesaikan seluruh 6/6 Kasus hingga lulus untuk membuka Kirim Google Sheets &amp; Unduh PDF.</span>
+              <button type="button" id="btn-footer-export" class="btn btn-cyan btn-sm">Terkunci (0/6 Kasus)</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+  </div>
+
+  <!-- Modal Panduan Cara Bermain -->
+  <div id="guide-modal-backdrop" class="modal-backdrop" hidden>
+    <div id="guide-modal" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+      <div class="modal-header">
+        <h2 id="guide-modal-title">Cara Bermain AlgoKantin</h2>
+        <button type="button" id="btn-close-guide" class="btn btn-secondary btn-sm" aria-label="Tutup panduan cara bermain">Tutup</button>
+      </div>
+      <div class="modal-body">
+        <div class="guide-rule-box">
+          <strong>Misi Kamu: Perbaiki 6 Kasus Bug Mesin Kasir Kantin!</strong>
+          <p>Aturan promo resmi kantin (sesuai papan tulis di panggung):</p>
+          <ul class="guide-list">
+            <li>Belanja <strong>minimal Rp50.000</strong> (<code>subtotal &gt;= 50000</code>) mendapat <strong>Diskon 20%</strong>.</li>
+            <li>Belanja <strong>Rp25.000 sampai Rp49.999</strong> (<code>subtotal &gt;= 25000</code>) mendapat <strong>Diskon 10%</strong>.</li>
+            <li>Belanja <strong>di bawah Rp25.000</strong> mendapat <strong>Diskon 0%</strong>.</li>
+          </ul>
+        </div>
+
+        <ol class="guide-steps-list">
+          <li>
+            <strong>Langkah 1: Pilih Kasus di Bar Atas (Kasus 1 sampai 6)</strong>
+            <p>Setiap kasus punya bug nyata dari Modul Ajar. Klik <strong>Lihat Bug Kasus Ini</strong> untuk melihat pembeli protes karena salah hitung.</p>
+          </li>
+          <li>
+            <strong>Langkah 2: Perbaiki dengan Drag &amp; Drop dan Isi Langsung</strong>
+            <p>Kamu tinggal <strong>seret (drag &amp; drop)</strong> blok syarat untuk menukar urutannya, seret blok <code>totalBayar</code> ke atas/bawah, seret chip <strong>Ya/Tidak</strong> untuk menukar arah panah, lalu pilih operator (<code>&gt;=</code>, <code>&gt;</code>) dan sambungan (<strong>SELAIN ITU JIKA / JIKA TERPISAH</strong>) langsung di dalam blok atau flowchart.</p>
+          </li>
+          <li>
+            <strong>Apa beda Jalur A, Jalur B, dan Jalur C?</strong>
+            <p><strong>Jalur A</strong> (Pendampingan) menyediakan dropdown bantuan + tab <strong>Bantuan</strong> (5 simbol &amp; kalkulator persen); <strong>Jalur B</strong> (Reguler) adalah mode standar 6 uji diskon; <strong>Jalur C</strong> (Pengayaan) menambah cek <code>uangBayar</code> (Kembalian vs Uang Kurang, total 9 uji).</p>
+          </li>
+          <li>
+            <strong>Langkah 3: Klik Uji 6 Nilai Batas (atau 9 di Kasus 6)</strong>
+            <p>Antrean siswa akan maju bergantian satu per satu. Jika logika sudah benar, siswa melompat kegirangan (<strong>OK!</strong>) dan kasus langsung ditandai <strong>LULUS</strong>.</p>
+          </li>
+          <li>
+            <strong>Langkah 4: Selesaikan Semua 6/6 Kasus lalu Kirim ke Google Sheets &amp; Unduh PDF</strong>
+            <p>Tombol <strong>Sheets &amp; PDF</strong> otomatis terbuka setelah seluruh <strong>6/6 Kasus</strong> lulus. Isi Nomor Kelompok &amp; Nama Anggota, lalu kirim rekap ke Google Sheets atau unduh laporan PDF.</p>
+          </li>
+        </ol>
+
+        <div class="btn-row" style="justify-content: flex-end;">
+          <button type="button" id="btn-guide-start" class="btn btn-ok">Siap, Mulai Perbaiki!</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Identitas Kelompok, Kirim Spreadsheet Otomatis & Unduh PDF/PNG -->
+  <div id="export-modal-backdrop" class="modal-backdrop" hidden>
+    <div id="export-modal" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
+      <div class="modal-header">
+        <h2 id="export-modal-title">Kirim Hasil ke Spreadsheet &amp; Unduh PDF</h2>
+        <button type="button" id="btn-close-export" class="btn btn-secondary btn-sm" aria-label="Tutup dialog kirim hasil">Tutup</button>
+      </div>
+      <form id="export-form" class="modal-body export-compact-body" novalidate>
+        <div id="export-mission-summary" class="export-mission-summary"></div>
+
+        <div class="form-grid-3">
+          <div class="field-group">
+            <label for="exp-group-no">Nomor Kelompok (Wajib)</label>
+            <input id="exp-group-no" class="text-input" type="text" placeholder="misal 3" required />
+          </div>
+          <div class="field-group">
+            <label for="exp-class">Kelas</label>
+            <input id="exp-class" class="text-input" type="text" placeholder="misal X PPLG 1" />
+          </div>
+          <div class="field-group">
+            <label for="exp-date">Tanggal Praktik</label>
+            <input id="exp-date" class="text-input" type="date" />
+          </div>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="exp-members">Nama Anggota Kelompok</label>
+            <textarea id="exp-members" class="textarea-input textarea-compact" rows="2" placeholder="Pisahkan dengan koma (misal: Budi, Siti, Andi, Rina)"></textarea>
+          </div>
+          <div class="field-group">
+            <label for="exp-note-fix">Langkah perbaikan yang dilakukan</label>
+            <textarea id="exp-note-fix" class="textarea-input textarea-compact" rows="2" placeholder="Jelaskan perbaikan blok yang dilakukan kelompok"></textarea>
+          </div>
+        </div>
+
+        <div class="modal-notes-bar">
+          <strong>Catatan Debugging Jujur (LKPD hlm. 28)</strong>
+          <button type="button" id="btn-autofill-notes" class="btn btn-secondary btn-xs">Isi Otomatis dari Riwayat Uji</button>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="field-group">
+            <label for="exp-note-failed">Data uji yang sempat gagal</label>
+            <input id="exp-note-failed" class="text-input" type="text" placeholder="misal Subtotal Rp50.000" />
+          </div>
+          <div class="field-group">
+            <label for="exp-note-cause">Penyebab galat logika</label>
+            <input id="exp-note-cause" class="text-input" type="text" placeholder="misal Memakai tanda > seharusnya >=" />
+          </div>
+        </div>
+
+        <div id="export-modal-status" class="modal-status" hidden role="status" aria-live="polite"></div>
+
+        <div class="export-primary-pair">
+          <button type="button" id="btn-export-sheets" class="btn btn-ok btn-lg">
+            Kirim ke Google Sheets
+          </button>
+          <button type="button" id="btn-export-pdf" class="btn btn-primary btn-lg">
+            Unduh Laporan (PDF)
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-banner" class="toast-banner" hidden role="status" aria-live="polite"></div>
+</body>
+</html>

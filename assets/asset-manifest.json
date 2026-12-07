@@ -1,0 +1,83 @@
+{
+  "version": "6.0.0",
+  "style": "Exact User Reference Cozy Hi-Bit Pixel Art (1376x768 map + 4x 4-pose 1536x400 sprites, zero holes)",
+  "assets": [
+    {
+      "id": "canteen_stage_bg",
+      "file": "assets/stage/canteen_stage_bg.png",
+      "size": "1376x768",
+      "format": "PNG RGB"
+    },
+    {
+      "id": "student_01",
+      "file": "assets/stage/student_01.png",
+      "size": "1536x400",
+      "frames": 4,
+      "cellSize": "384x400",
+      "format": "PNG RGBA",
+      "notes": "Aisyah (hijab)"
+    },
+    {
+      "id": "student_02",
+      "file": "assets/stage/student_02.png",
+      "size": "1536x400",
+      "frames": 4,
+      "cellSize": "384x400",
+      "format": "PNG RGBA",
+      "notes": "Nadia (long hair + clip)"
+    },
+    {
+      "id": "student_03",
+      "file": "assets/stage/student_03.png",
+      "size": "1536x400",
+      "frames": 4,
+      "cellSize": "384x400",
+      "format": "PNG RGBA",
+      "notes": "Bima (glasses)"
+    },
+    {
+      "id": "student_04",
+      "file": "assets/stage/student_04.png",
+      "size": "1536x400",
+      "frames": 4,
+      "cellSize": "384x400",
+      "format": "PNG RGBA",
+      "notes": "Dimas (with tray)"
+    },
+    {
+      "id": "logo_algokantin",
+      "file": "assets/ui/logo-algokantin.png",
+      "size": "256x256",
+      "format": "PNG RGBA"
+    },
+    {
+      "id": "emote_sheet",
+      "file": "assets/items/emote-sheet.png",
+      "size": "320x64",
+      "frames": 5,
+      "cellSize": "64x64",
+      "format": "PNG RGBA"
+    },
+    {
+      "id": "food_sheet",
+      "file": "assets/items/food-sheet.png",
+      "size": "576x96",
+      "frames": 6,
+      "cellSize": "96x96",
+      "format": "PNG RGBA"
+    }
+  ],
+  "audio": [
+    {
+      "id": "bgm_cozy_market",
+      "files": [
+        "assets/audio/bgm-cozy-market.ogg",
+        "assets/audio/bgm-cozy-market.mp3"
+      ],
+      "title": "Furniture Shop",
+      "author": "SkyleTheFrench",
+      "source": "https://opengameart.org/content/furniture-shop",
+      "license": "CC0 1.0 Universal (Public Domain)"
+    }
+  ]
+}
