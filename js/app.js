@@ -115,8 +115,16 @@
       btnGuideStart: byId('btn-guide-start'),
       btnPauseStage: byId('btn-pause-stage'),
       btnOpenExport: byId('btn-open-export'),
+      btnExitSession: byId('btn-exit-session'),
       btnFooterExport: byId('btn-footer-export'),
       traceUnlockTip: byId('trace-unlock-tip'),
+
+      exitBackdrop: byId('exit-modal-backdrop'),
+      exitModal: byId('exit-modal'),
+      exitSessionSummary: byId('exit-session-summary'),
+      btnCloseExit: byId('btn-close-exit'),
+      btnCancelExit: byId('btn-cancel-exit'),
+      btnConfirmExit: byId('btn-confirm-exit'),
 
       setupBackdrop: byId('setup-modal-backdrop'),
       setupModal: byId('setup-modal'),
@@ -1075,8 +1083,8 @@
       els.hudSessionBadge.appendChild(trackEl);
 
       els.hudSessionBadge.title = classLabel
-        ? `${groupLabel} (${classLabel}) - ${trackLabel} [Terkunci]`
-        : 'Identitas kelompok dan jalur belajar terkunci selama simulasi';
+        ? `${groupLabel} (${classLabel}) - ${trackLabel} [Terkunci, klik Keluar Sesi untuk isi ulang]`
+        : 'Identitas kelompok dan jalur belajar aktif selama sesi ini. Klik Keluar Sesi untuk mengisi ulang.';
     }
 
     function renderAll() {
@@ -1466,6 +1474,116 @@
           showSetupStatus('error', 'Lengkapi identitas kelompok, anggota, dan pilih jalur terlebih dahulu.');
         }
       });
+    }
+
+    function renderExitSummary() {
+      if (!els.exitSessionSummary) return;
+      const p = state.profile || AK.Storage.defaultProfile();
+      const missions = getActiveMissions();
+      const doneM = missions.filter((m) => state.completedMissions.includes(m.id)).length;
+      const groupText = p.groupNumber ? `Kelompok ${p.groupNumber}` : 'Kelompok -';
+      const classText = p.className || 'X PPLG';
+
+      els.exitSessionSummary.textContent = '';
+      const appendItem = (label, value, suffix = '') => {
+        const lbl = document.createElement('strong');
+        lbl.textContent = label;
+        els.exitSessionSummary.appendChild(lbl);
+        els.exitSessionSummary.appendChild(document.createTextNode(` ${value}${suffix}`));
+      };
+      appendItem('Sesi Aktif:', `${groupText} (${classText})`, ' | ');
+      appendItem('Jalur:', `Jalur ${state.track}`, ' | ');
+      appendItem('Progres:', `${doneM}/${missions.length} Kasus selesai`);
+    }
+
+    function openExitModal() {
+      if (!state.setupLocked) {
+        openSetupModal();
+        return;
+      }
+      if (!els.exitBackdrop || !els.exitModal) return;
+      renderExitSummary();
+      els.exitBackdrop.hidden = false;
+      if (state.releaseModalTrap) state.releaseModalTrap();
+      state.releaseModalTrap = createFocusTrap(els.exitModal, closeExitModal, true);
+      sfx.playChime();
+    }
+
+    function closeExitModal() {
+      if (!els.exitBackdrop) return;
+      els.exitBackdrop.hidden = true;
+      if (state.releaseModalTrap) {
+        state.releaseModalTrap();
+        state.releaseModalTrap = null;
+      }
+    }
+
+    function exitSessionAndReset() {
+      closeExitModal();
+
+      if (state.resetConfirmTimer) {
+        global.clearTimeout(state.resetConfirmTimer);
+        state.resetConfirmTimer = null;
+      }
+      state.resetConfirmArmed = false;
+      if (els.btnResetAllProgress) {
+        els.btnResetAllProgress.textContent = 'Reset Progres';
+        els.btnResetAllProgress.classList.remove('btn-amber');
+        els.btnResetAllProgress.classList.add('btn-secondary');
+      }
+
+      stopPlayback(false);
+      cancelAutoAdvance(false, false);
+      cancelActiveTransition();
+      AK.Storage.clearState();
+
+      const defaultMission = AK.MISSION_CASES[0];
+      state.setupLocked = false;
+      state.profile = AK.Storage.defaultProfile();
+      state.track = defaultMission.track;
+      state.activeMissionId = defaultMission.id;
+      state.logic = defaultMission.buildLogic();
+      state.selectedCaseId = defaultMission.demoCaseId;
+      state.completedMissions = [];
+      state.resultsById = {};
+      state.isStale = false;
+      state.missionJustWon = false;
+      state.autoAdvanceCancelled = false;
+      state.undoStack = [];
+      state.debugHistory = [];
+      state.activeTab = 'tab-blocks';
+
+      const firstTab = byId('tab-blocks');
+      if (firstTab) activateTab(firstTab, false);
+      stage.resetIdle();
+      updateVariableMonitor(null, null);
+      renderIdleFeedback();
+      renderAll();
+
+      openSetupModal();
+      showSetupStatus(
+        'info',
+        'Sesi sebelumnya telah keluar. Silakan isi identitas kelompok dan pilih jalur belajar baru.'
+      );
+      sfx.playClick();
+    }
+
+    if (els.btnExitSession) {
+      els.btnExitSession.addEventListener('click', openExitModal);
+    }
+    if (els.btnCloseExit) {
+      els.btnCloseExit.addEventListener('click', closeExitModal);
+    }
+    if (els.btnCancelExit) {
+      els.btnCancelExit.addEventListener('click', closeExitModal);
+    }
+    if (els.exitBackdrop) {
+      els.exitBackdrop.addEventListener('click', (e) => {
+        if (e.target === els.exitBackdrop) closeExitModal();
+      });
+    }
+    if (els.btnConfirmExit) {
+      els.btnConfirmExit.addEventListener('click', exitSessionAndReset);
     }
 
     if (els.setupForm) {

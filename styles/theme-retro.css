@@ -2381,6 +2381,31 @@ textarea:disabled {
     0 16px 38px rgba(2, 8, 20, 0.88);
 }
 
+.modal-dialog-sm {
+  width: min(520px, calc(100vw - 28px));
+}
+
+.exit-session-summary {
+  padding: 10px 14px;
+  background: var(--bg-panel-deep);
+  border: 2px solid #3b76d4;
+  border-radius: var(--radius-btn);
+  color: var(--ink-sky);
+  font-size: 19px;
+}
+
+.exit-session-summary strong {
+  font-weight: 400;
+  color: var(--yellow-hi);
+}
+
+.exit-modal-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding-top: 4px;
+}
+
 .export-compact-body {
   padding: 14px 18px 16px;
   gap: 10px;
@@ -2946,7 +2971,8 @@ textarea:disabled {
     justify-content: center;
   }
 
-  .hud-controls.is-open #btn-open-export {
+  .hud-controls.is-open #btn-open-export,
+  .hud-controls.is-open #btn-exit-session {
     grid-column: 1 / -1;
     width: 100%;
   }
@@ -3295,7 +3321,10 @@ textarea:disabled {
   }
 
   #btn-close-guide,
-  #btn-close-export {
+  #btn-close-export,
+  #btn-close-exit,
+  #btn-cancel-exit,
+  #btn-confirm-exit {
     min-height: 44px;
   }
 
@@ -3303,7 +3332,8 @@ textarea:disabled {
   .form-grid-3,
   .setup-track-grid,
   .calc-inputs,
-  .export-primary-pair {
+  .export-primary-pair,
+  .exit-modal-actions {
     grid-template-columns: 1fr;
   }
 

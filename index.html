@@ -37,7 +37,7 @@
       </button>
 
       <nav id="hud-controls" class="hud-controls" aria-label="Kontrol utama simulasi">
-        <div id="hud-session-badge" class="session-badge" aria-live="polite" title="Identitas kelompok dan jalur belajar terkunci selama simulasi">
+        <div id="hud-session-badge" class="session-badge" aria-live="polite" title="Identitas kelompok dan jalur belajar aktif selama sesi ini. Klik Keluar Sesi untuk mengisi ulang.">
           Kelompok - | Jalur -
         </div>
 
@@ -55,6 +55,10 @@
 
         <button type="button" id="btn-open-export" class="btn btn-cyan">
           Unduh PDF
+        </button>
+
+        <button type="button" id="btn-exit-session" class="btn btn-secondary">
+          Keluar Sesi
         </button>
       </nav>
     </div>
@@ -391,7 +395,7 @@
       </div>
       <form id="setup-form" class="modal-body export-compact-body" novalidate>
         <p class="modal-desc">
-          Lengkapi identitas kelompok dan pilih jalur belajar sebelum memulai simulasi. Identitas dan jalur akan dikunci selama sesi berlangsung.
+          Lengkapi identitas kelompok dan pilih jalur belajar sebelum memulai simulasi. Identitas dan jalur dikunci selama sesi berlangsung, dan dapat diisi ulang kapan saja melalui tombol Keluar Sesi.
         </p>
 
         <div class="form-grid-3">
@@ -459,7 +463,7 @@
       </div>
       <form id="export-form" class="modal-body export-compact-body" novalidate>
         <div id="export-mission-summary" class="export-mission-summary"></div>
-        <p class="export-lock-note">Identitas kelompok, anggota, dan jalur sudah dikunci sejak awal simulasi.</p>
+        <p class="export-lock-note">Identitas kelompok, anggota, dan jalur terkunci selama sesi ini. Gunakan tombol Keluar Sesi di bar atas jika ingin mengganti identitas atau jalur.</p>
 
         <div class="form-grid-3">
           <div class="field-group">
@@ -511,6 +515,26 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Modal Konfirmasi Keluar Sesi & Isi Ulang Identitas / Jalur -->
+  <div id="exit-modal-backdrop" class="modal-backdrop" hidden>
+    <div id="exit-modal" class="modal-dialog modal-dialog-sm" role="dialog" aria-modal="true" aria-labelledby="exit-modal-title">
+      <div class="modal-header">
+        <h2 id="exit-modal-title">Keluar Sesi &amp; Isi Ulang?</h2>
+        <button type="button" id="btn-close-exit" class="btn btn-secondary btn-sm" aria-label="Batal keluar sesi">Tutup</button>
+      </div>
+      <div class="modal-body export-compact-body">
+        <div id="exit-session-summary" class="exit-session-summary"></div>
+        <p class="modal-desc">
+          Keluar dari sesi ini akan menghapus progres kasus saat ini di peramban dan membuka ulang form pengisian identitas kelompok serta pilihan jalur belajar.
+        </p>
+        <div class="exit-modal-actions">
+          <button type="button" id="btn-cancel-exit" class="btn btn-secondary btn-lg">Batal</button>
+          <button type="button" id="btn-confirm-exit" class="btn btn-amber btn-lg">Ya, Keluar &amp; Isi Ulang</button>
+        </div>
+      </div>
     </div>
   </div>
 
