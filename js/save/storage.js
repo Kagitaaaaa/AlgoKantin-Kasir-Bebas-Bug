@@ -129,7 +129,6 @@
       muted: Boolean(raw.muted),
       bgmEnabled: raw.bgmEnabled !== undefined ? Boolean(raw.bgmEnabled) : true,
       speed: [0.5, 1, 2].includes(Number(raw.speed)) ? Number(raw.speed) : 1,
-      sheetsWebhookUrl: typeof raw.sheetsWebhookUrl === 'string' ? raw.sheetsWebhookUrl : '',
       profile,
       debugHistory: Array.isArray(raw.debugHistory) ? raw.debugHistory.slice(0, 25) : [],
     };

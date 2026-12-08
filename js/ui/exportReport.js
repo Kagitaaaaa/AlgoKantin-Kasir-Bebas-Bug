@@ -16,15 +16,7 @@
       .join(', ');
   }
 
-  function formatDebugSummary(notes) {
-    const parts = [];
-    if (notes.failedData) parts.push(`Gagal: ${notes.failedData}`);
-    if (notes.bugCause) parts.push(`Penyebab: ${notes.bugCause}`);
-    if (notes.fixSteps) parts.push(`Perbaikan: ${notes.fixSteps}`);
-    return parts.length > 0 ? parts.join(' ; ') : '-';
-  }
-
-  // Builds one unified structured dataset reused across PNG, PDF, CSV, TSV, and Google Sheets.
+  // Builds one unified structured dataset for PDF and PNG report export.
   function buildReportDataset(ctxState) {
     const fmt = AK.formatRp;
     const track = ctxState.track;
@@ -85,22 +77,6 @@
     const doneMissionsCount = trackMissions.filter((m) => doneSet.has(m.id)).length;
     const missionSummary = `${doneMissionsCount}/${totalMissions} Kasus`;
 
-    const sheetRows = rows.map((r) => ({
-      Timestamp: timestamp,
-      Kelompok: `Kelompok ${cleanGroupTag(profile.groupNumber)} (${profile.className || 'X PPLG'})`,
-      Nama_Anggota: formatMembersSummary(profile),
-      Jalur: `Jalur ${track} (${missionSummary})`,
-      No_Uji: r.no,
-      Input_Subtotal: r.subtotal,
-      Input_UangBayar: r.uangBayar !== null ? r.uangBayar : '-',
-      Diskon_Resmi: r.officialDiskon,
-      Total_Resmi: r.kind === 'payment' ? r.officialPayment : r.officialTotal,
-      Hasil_Simulasi: r.simSummary,
-      Status_OK_BUG: r.status,
-      Total_Skor: scoreText,
-      Catatan_Debugging: formatDebugSummary(profile.debugNotes),
-    }));
-
     return {
       timestamp,
       groupTag: cleanGroupTag(profile.groupNumber),
@@ -111,7 +87,6 @@
       completedMissions,
       pseudocode,
       rows,
-      sheetRows,
       okCount,
       testedCount,
       totalCases,
@@ -123,6 +98,8 @@
 
   function triggerDownload(blobOrDataUrl, filename) {
     const a = document.createElement('a');
+    a.style.display = 'none';
+    a.rel = 'noopener';
     let objectUrl = null;
     if (typeof blobOrDataUrl === 'string') {
       a.href = blobOrDataUrl;
@@ -135,7 +112,7 @@
     a.click();
     document.body.removeChild(a);
     if (objectUrl) {
-      global.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      global.setTimeout(() => URL.revokeObjectURL(objectUrl), 10000);
     }
   }
 
@@ -336,7 +313,7 @@
 
     ctx.fillStyle = '#0F172A';
     ctx.font = '15px monospace';
-    const notes = dataset.profile.debugNotes;
+    const notes = (dataset.profile && dataset.profile.debugNotes) || {};
     const noteLines = [
       `Data uji yang sempat gagal: ${notes.failedData || '(Tidak ada galat / belum diisi)'}`,
       `Penyebab galat logika: ${notes.bugCause || '-'}`,
@@ -857,22 +834,22 @@
     ctx.fillText('Status', colStarts[4] + colWidths[4] / 2, y + 28);
     ctx.textAlign = 'left';
 
-    let rowY = y + hdrH;
+    let tableRowY = y + hdrH;
     dataset.rows.forEach((row, idx) => {
       const isBugRow = row.status === 'BUG';
       const rowBg = isBugRow ? '#FFFBEB' : idx % 2 === 1 ? '#F8FAFC' : '#FFFFFF';
       ctx.fillStyle = rowBg;
-      ctx.fillRect(tblX, rowY, tblW, rh);
+      ctx.fillRect(tblX, tableRowY, tblW, rh);
 
       ctx.strokeStyle = '#E2E8F0';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(tblX, rowY + rh);
-      ctx.lineTo(tblX + tblW, rowY + rh);
+      ctx.moveTo(tblX, tableRowY + rh);
+      ctx.lineTo(tblX + tblW, tableRowY + rh);
       ctx.stroke();
 
-      const topBaseline = rowY + (rh > 60 ? 27 : 23);
-      const subBaseline = rowY + (rh > 60 ? 49 : 43);
+      const topBaseline = tableRowY + (rh > 60 ? 27 : 23);
+      const subBaseline = tableRowY + (rh > 60 ? 49 : 43);
 
       // Col 0: No
       ctx.fillStyle = '#0F172A';
@@ -933,7 +910,7 @@
       const badgeW = 98;
       const badgeH = 30;
       const badgeX = colStarts[4] + (colWidths[4] - badgeW) / 2;
-      const badgeY = rowY + (rh - badgeH) / 2;
+      const badgeY = tableRowY + (rh - badgeH) / 2;
       fillRoundRect(ctx, badgeX, badgeY, badgeW, badgeH, 8, badgeBg);
       ctx.fillStyle = '#FFFFFF';
       ctx.textAlign = 'center';
@@ -941,19 +918,19 @@
       ctx.fillText(row.status, badgeX + badgeW / 2, badgeY + 20);
       ctx.textAlign = 'left';
 
-      rowY += rh;
+      tableRowY += rh;
     });
 
     // Summary Bar below table
     ctx.fillStyle = '#EFF6FF';
-    ctx.fillRect(tblX, rowY, tblW, sumBarH);
+    ctx.fillRect(tblX, tableRowY, tblW, sumBarH);
     const pct = dataset.totalCases > 0 ? Math.round((dataset.okCount / dataset.totalCases) * 100) : 0;
     ctx.fillStyle = '#1E3A8A';
     ctx.font = `bold 16px ${SANS}`;
     ctx.fillText(
       `Ringkasan Uji: ${dataset.okCount} dari ${dataset.totalCases} uji nilai batas cocok aturan resmi (${pct}%).`,
       tblX + 18,
-      rowY + 25
+      tableRowY + 25
     );
 
     strokeRoundRect(ctx, tblX, y, tblW, tblTotalH, 10, '#94A3B8', 2);
@@ -968,7 +945,7 @@
     );
     y += 50;
 
-    const notes = dataset.profile.debugNotes;
+    const notes = (dataset.profile && dataset.profile.debugNotes) || {};
     const footerTopY = 2114;
     const availH = Math.max(250, footerTopY - 24 - y);
     const cardGap = 12;
@@ -1076,40 +1053,6 @@
     return filename;
   }
 
-  function csvEscape(val) {
-    const str = String(val === null || val === undefined ? '' : val);
-    if (/[",\n\r]/.test(str)) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
-  }
-
-  function exportCsv(dataset) {
-    const headers = Object.keys(dataset.sheetRows[0]);
-    const lines = [headers.join(',')];
-    dataset.sheetRows.forEach((row) => {
-      lines.push(headers.map((h) => csvEscape(row[h])).join(','));
-    });
-    // UTF-8 BOM guarantees clean Indonesian punctuation in Excel and Google Sheets.
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    const filename = `Rekap_AlgoKantin_Kelompok${dataset.groupTag}.csv`;
-    triggerDownload(blob, filename);
-    return filename;
-  }
-
-  function buildTsv(dataset) {
-    const headers = Object.keys(dataset.sheetRows[0]);
-    const lines = [headers.join('\t')];
-    dataset.sheetRows.forEach((row) => {
-      lines.push(
-        headers
-          .map((h) => String(row[h] === null || row[h] === undefined ? '' : row[h]).replace(/[\t\r\n]+/g, ' '))
-          .join('\t')
-      );
-    });
-    return lines.join('\n');
-  }
-
   async function copyTextSafe(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       await navigator.clipboard.writeText(text);
@@ -1126,86 +1069,11 @@
     return ok;
   }
 
-  async function copyTsvForSheets(dataset) {
-    const tsv = buildTsv(dataset);
-    await copyTextSafe(tsv);
-    return dataset.sheetRows.length;
-  }
-
-  // Sends structured group report rows to the teacher's Google Apps Script Web App endpoint.
-  async function sendToGoogleSheets(dataset, webhookUrl) {
-    const url = String(webhookUrl || '').trim();
-    if (!url) {
-      return {
-        ok: false,
-        reason: 'missing_url',
-        message:
-          'URL Google Apps Script belum diatur. Tempel URL di bagian Pengaturan URL Google Sheets di bawah, atau gunakan tombol Unduh Spreadsheet (.csv) / Salin untuk Google Sheets.',
-      };
-    }
-
-    if (!/^https:\/\/.+/i.test(url)) {
-      return {
-        ok: false,
-        reason: 'invalid_url',
-        message: 'URL Web App Google Apps Script harus diawali https:// (misal https://script.google.com/macros/s/.../exec).',
-      };
-    }
-
-    const payload = {
-      source: 'AlgoKantin',
-      group: dataset.groupTag,
-      track: dataset.track,
-      score: dataset.scoreText,
-      allClean: dataset.allClean,
-      pseudocode: dataset.pseudocode,
-      rows: dataset.sheetRows,
-    };
-
-    try {
-      // text/plain avoids CORS preflight on Google Apps Script Web App endpoints and reads JSON response cleanly.
-      const res = await global.fetch(url, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        return {
-          ok: false,
-          reason: 'http_error',
-          message: `Server Google Sheets membalas kode ${res.status}. Mohon coba lagi atau cek koneksi internet.`,
-        };
-      }
-      const data = await res.json().catch(() => null);
-      if (data && data.ok === false) {
-        return {
-          ok: false,
-          reason: 'script_error',
-          message: `Apps Script melaporkan galat: ${data.error || 'tidak diketahui'}.`,
-        };
-      }
-      return {
-        ok: true,
-        message: `Rekap Kelompok ${dataset.groupTag} (${dataset.sheetRows.length} baris uji) berhasil tersimpan di Google Sheets Rekap_AlgoKantin!`,
-      };
-    } catch (_err) {
-      return {
-        ok: false,
-        reason: 'network_error',
-        message: 'Tidak dapat menghubungi Google Sheets (periksa koneksi internet). Cadangan file .csv akan diunduh otomatis.',
-      };
-    }
-  }
-
   AK.ExportReport = {
     buildReportDataset,
     renderPdfCanvas,
     exportPng,
     exportPdf,
-    exportCsv,
-    copyTsvForSheets,
     copyTextSafe,
-    sendToGoogleSheets,
   };
 })(window);

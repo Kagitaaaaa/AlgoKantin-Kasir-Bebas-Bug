@@ -50,24 +50,9 @@
     };
   }
 
-  // Built-in Google Apps Script Web App URL synced directly to Rekap AlgoKantin Spreadsheet.
-  const DEFAULT_SHEETS_WEBHOOK_URL =
-    'https://script.google.com/macros/s/AKfycbyTekQRLMPs6_VSMJG1VSj9sXb3YND8xhjBfUBT7NuSjdMEiyCbee0DelwnwTwJBq9BZw/exec';
-
-  function readQuerySheetsUrl() {
-    try {
-      const params = new URLSearchParams(global.location.search || '');
-      const raw = (params.get('sheets') || '').trim();
-      return /^https:\/\/.+/i.test(raw) ? raw : '';
-    } catch (_err) {
-      return '';
-    }
-  }
-
   function boot() {
     const saved = AK.Storage.loadState();
     const initialMission = AK.MISSION_CASES[0];
-    const querySheetsUrl = readQuerySheetsUrl();
     const setupLocked = saved ? Boolean(saved.setupLocked) : false;
     const resolvedTrack = saved ? saved.track : initialMission.track;
     const trackMissions = AK.getMissionsForTrack(resolvedTrack);
@@ -89,7 +74,6 @@
       speed: saved ? saved.speed : 1,
       muted: saved ? saved.muted : false,
       bgmEnabled: saved && saved.bgmEnabled !== undefined ? saved.bgmEnabled : true,
-      sheetsWebhookUrl: querySheetsUrl || DEFAULT_SHEETS_WEBHOOK_URL || (saved ? saved.sheetsWebhookUrl : ''),
       profile: saved ? saved.profile : AK.Storage.defaultProfile(),
       debugHistory: saved ? saved.debugHistory : [],
 
@@ -220,7 +204,6 @@
       expNoteFix: byId('exp-note-fix'),
       btnAutofillNotes: byId('btn-autofill-notes'),
       btnExportPdf: byId('btn-export-pdf'),
-      btnExportSheets: byId('btn-export-sheets'),
       exportStatus: byId('export-modal-status'),
 
       toast: byId('toast-banner'),
@@ -272,7 +255,6 @@
         muted: state.muted,
         bgmEnabled: state.bgmEnabled,
         speed: state.speed,
-        sheetsWebhookUrl: state.sheetsWebhookUrl,
         profile: state.profile,
         debugHistory: state.debugHistory,
       });
@@ -545,7 +527,7 @@
         } else {
           if (allDone) {
             els.missionWinMsg.textContent =
-              `Luar biasa! Seluruh ${missions.length}/${missions.length} kasus di Jalur ${state.track} sudah LULUS! Kirim ke Spreadsheet & unduh PDF sekarang.`;
+              `Luar biasa! Seluruh ${missions.length}/${missions.length} kasus di Jalur ${state.track} sudah LULUS! Unduh laporan PDF sekarang.`;
           } else if (state.autoAdvanceCancelled) {
             els.missionWinMsg.textContent =
               `Kasus ${activeMission.number} berhasil diperbaiki! Auto-lanjut ditahan (${doneCount}/${missions.length} kasus lulus).`;
@@ -588,27 +570,26 @@
       const doneM = missions.filter((m) => state.completedMissions.includes(m.id)).length;
       const unlocked = doneM >= totalM;
       const lockHint = unlocked
-        ? `Semua ${totalM}/${totalM} Kasus lulus! Siap kirim ke Google Sheets & unduh PDF.`
+        ? `Semua ${totalM}/${totalM} Kasus lulus! Siap mengunduh laporan PDF.`
         : `Selesaikan seluruh ${totalM}/${totalM} Kasus terlebih dahulu (${doneM}/${totalM} selesai).`;
 
       if (els.btnOpenExport) {
         els.btnOpenExport.classList.toggle('is-locked', !unlocked);
         els.btnOpenExport.setAttribute('aria-disabled', String(!unlocked));
         els.btnOpenExport.title = lockHint;
-        els.btnOpenExport.textContent = unlocked ? 'Sheets & PDF' : `Sheets & PDF (${doneM}/${totalM})`;
+        els.btnOpenExport.textContent = unlocked ? 'Unduh PDF' : `Unduh PDF (${doneM}/${totalM})`;
       }
       if (els.btnFooterExport) {
         els.btnFooterExport.classList.toggle('is-locked', !unlocked);
         els.btnFooterExport.setAttribute('aria-disabled', String(!unlocked));
         els.btnFooterExport.title = lockHint;
         els.btnFooterExport.textContent = unlocked
-          ? 'Kirim Sheets & PDF'
+          ? 'Unduh Laporan PDF'
           : `Terkunci (${doneM}/${totalM} Kasus)`;
       }
       if (els.traceUnlockTip) {
-        els.traceUnlockTip.textContent = `Selesaikan ${totalM}/${totalM} Kasus untuk membuka Kirim Sheets & PDF.`;
+        els.traceUnlockTip.textContent = `Selesaikan ${totalM}/${totalM} Kasus untuk membuka Unduh Laporan PDF.`;
       }
-      if (els.btnExportSheets) els.btnExportSheets.disabled = !unlocked;
       if (els.btnExportPdf) els.btnExportPdf.disabled = !unlocked;
     }
 
@@ -1588,8 +1569,8 @@
       const doneM = missions.filter((m) => state.completedMissions.includes(m.id)).length;
       els.exportMissionSummary.innerHTML =
         `<strong>Jalur:</strong> Jalur ${state.track} | ` +
-        `<strong>Progress Misi:</strong> ${doneM}/${totalM} Kasus Selesai | ` +
-        `<strong>Spreadsheet Guru:</strong> ${state.sheetsWebhookUrl ? 'Tersinkron otomatis' : 'Siap kirim / unduh CSV'}`;
+        `<strong>Progres Kasus:</strong> ${doneM}/${totalM} Kasus Selesai | ` +
+        `<strong>Format Laporan:</strong> PDF A4 Siap Cetak`;
     }
 
     function readFormIntoProfile() {
@@ -1628,7 +1609,7 @@
         const doneM = missions.filter((m) => state.completedMissions.includes(m.id)).length;
         sfx.playBug();
         showToast(
-          `Selesaikan dulu seluruh ${totalM}/${totalM} Kasus (saat ini ${doneM}/${totalM}) untuk membuka Kirim Google Sheets & Unduh PDF.`
+          `Selesaikan dulu seluruh ${totalM}/${totalM} Kasus (saat ini ${doneM}/${totalM}) untuk membuka Unduh Laporan PDF.`
         );
         return;
       }
@@ -1688,45 +1669,16 @@
         return;
       }
       if (!validateExportForm()) return;
-      const file = AK.ExportReport.exportPdf(buildCurrentDataset());
-      sfx.playOk();
-      showExportStatus('success', `Berhasil mengunduh laporan PDF: ${file}`);
-    });
-
-    els.btnExportSheets.addEventListener('click', async () => {
-      if (!isAllMissionsComplete()) {
-        const totalM = getActiveMissions().length;
-        showExportStatus('error', `Selesaikan seluruh ${totalM}/${totalM} Kasus terlebih dahulu sebelum mengirim ke Google Sheets.`);
-        return;
-      }
-      if (!validateExportForm()) return;
-      const dataset = buildCurrentDataset();
-      if (!state.sheetsWebhookUrl) {
-        const csvFile = AK.ExportReport.exportCsv(dataset);
-        try {
-          await AK.ExportReport.copyTsvForSheets(dataset);
-        } catch (_e) {
-          // Ignore clipboard denial when offline.
-        }
+      els.btnExportPdf.disabled = true;
+      try {
+        const file = AK.ExportReport.exportPdf(buildCurrentDataset());
         sfx.playOk();
-        showExportStatus(
-          'success',
-          `URL Google Sheets belum dipasang. File ${csvFile} otomatis diunduh dan format tabel disalin (tinggal Ctrl+V ke Google Sheets).`
-        );
-        return;
-      }
-
-      els.btnExportSheets.disabled = true;
-      showExportStatus('info', 'Mengirim data rekap ke Google Sheets guru...');
-      const res = await AK.ExportReport.sendToGoogleSheets(dataset, state.sheetsWebhookUrl);
-      els.btnExportSheets.disabled = false;
-      if (res.ok) {
-        sfx.playMissionWin();
-        showExportStatus('success', res.message);
-      } else {
-        const csvFile = AK.ExportReport.exportCsv(dataset);
+        showExportStatus('success', `Berhasil mengunduh laporan PDF: ${file}`);
+      } catch (err) {
         sfx.playBug();
-        showExportStatus('error', `${res.message} File cadangan ${csvFile} sudah diunduh.`);
+        showExportStatus('error', `Gagal membuat file PDF: ${(err && err.message) || 'kesalahan peramban'}.`);
+      } finally {
+        els.btnExportPdf.disabled = !isAllMissionsComplete();
       }
     });
 
