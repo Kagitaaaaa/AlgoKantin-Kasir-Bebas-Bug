@@ -312,6 +312,16 @@
       });
     }
 
+    playMissionTransition() {
+      this.duckBgm(850);
+      const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+      const delays = [0, 0.06, 0.12, 0.18, 0.25];
+      notes.forEach((hz, i) => {
+        const isLast = i === notes.length - 1;
+        this.playTone(hz, isLast ? 0.28 : 0.09, isLast ? 'triangle' : 'square', delays[i], isLast ? 0.28 : 0.18);
+      });
+    }
+
     playBug() {
       this.duckBgm(700);
       this.playTone(392.0, 0.11, 'triangle', 0, 0.32, 349.23);

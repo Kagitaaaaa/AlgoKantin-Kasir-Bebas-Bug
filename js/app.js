@@ -99,6 +99,15 @@
       currentBuyer: null,
       batchQueue: [],
       timerId: null,
+      autoAdvanceTimerId: null,
+      autoAdvanceIntervalId: null,
+      autoAdvanceTargetId: null,
+      autoAdvanceRemainingSec: 0,
+      autoAdvanceCancelled: false,
+      isTransitioning: false,
+      transitionToken: 0,
+      justEnteredMissionId: null,
+      panelEnterTimerId: null,
       releaseModalTrap: null,
       resetConfirmArmed: false,
       resetConfirmTimer: null,
@@ -141,6 +150,7 @@
       autosaveBadge: byId('autosave-badge'),
       missionProgressBadge: byId('mission-progress-badge'),
       btnResetAllProgress: byId('btn-reset-all-progress'),
+      missionCard: byId('mission-card'),
       missionBadge: byId('mission-badge'),
       missionTitle: byId('mission-title'),
       missionStory: byId('mission-story'),
@@ -148,6 +158,9 @@
       btnMissionDemo: byId('btn-mission-demo'),
       missionWinBar: byId('mission-win-bar'),
       missionWinMsg: byId('mission-win-msg'),
+      missionCountdownTrack: byId('mission-countdown-track'),
+      missionCountdownFill: byId('mission-countdown-fill'),
+      btnCancelAutoNext: byId('btn-cancel-auto-next'),
       btnNextMission: byId('btn-next-mission'),
       btnWinExport: byId('btn-win-export'),
 
@@ -302,11 +315,77 @@
       if (state.undoStack.length > 40) state.undoStack.shift();
     }
 
+    function clearAutoAdvanceTimers() {
+      if (state.autoAdvanceTimerId) {
+        global.clearTimeout(state.autoAdvanceTimerId);
+        state.autoAdvanceTimerId = null;
+      }
+      if (state.autoAdvanceIntervalId) {
+        global.clearInterval(state.autoAdvanceIntervalId);
+        state.autoAdvanceIntervalId = null;
+      }
+      state.autoAdvanceTargetId = null;
+      state.autoAdvanceRemainingSec = 0;
+      if (els.missionCountdownFill) {
+        els.missionCountdownFill.classList.remove('is-running');
+      }
+    }
+
+    function cancelAutoAdvance(markCancelled = true, shouldRender = true) {
+      const hadPending = Boolean(state.autoAdvanceTargetId);
+      clearAutoAdvanceTimers();
+      if (markCancelled && hadPending) {
+        state.autoAdvanceCancelled = true;
+      }
+      if (shouldRender && hadPending) {
+        renderMissionUI();
+      }
+    }
+
+    function cancelActiveTransition() {
+      state.transitionToken += 1;
+      if (state.isTransitioning) {
+        state.isTransitioning = false;
+        stage.cancelMissionTransition();
+      }
+      state.justEnteredMissionId = null;
+    }
+
+    function restartElementAnimation(el, className) {
+      if (!el) return;
+      el.classList.remove(className);
+      void el.offsetWidth;
+      el.classList.add(className);
+    }
+
+    function triggerPanelEntranceAnimations() {
+      const activePanel = Array.from(els.tabPanels || []).find((p) => !p.hidden);
+      const targets = [els.missionCard, activePanel, els.traceList].filter(Boolean);
+      targets.forEach((el) => restartElementAnimation(el, 'is-case-entering'));
+      if (state.panelEnterTimerId) {
+        global.clearTimeout(state.panelEnterTimerId);
+      }
+      state.panelEnterTimerId = global.setTimeout(() => {
+        targets.forEach((el) => el.classList.remove('is-case-entering'));
+        state.justEnteredMissionId = null;
+      }, 360);
+    }
+
+    function startCountdownBar(durationMs) {
+      if (!els.missionCountdownTrack || !els.missionCountdownFill) return;
+      els.missionCountdownTrack.hidden = false;
+      els.missionCountdownFill.style.setProperty('--countdown-ms', `${durationMs}ms`);
+      restartElementAnimation(els.missionCountdownFill, 'is-running');
+    }
+
     function markLogicChanged() {
+      cancelAutoAdvance(false, false);
+      cancelActiveTransition();
       stopPlayback(false);
       state.currentTrace = null;
       state.currentStepIdx = -1;
       state.missionJustWon = false;
+      state.autoAdvanceCancelled = false;
       if (Object.keys(state.resultsById).length > 0) {
         state.isStale = true;
       }
@@ -314,12 +393,13 @@
       renderAll();
     }
 
-    function selectMission(missionId, autoDemo) {
+    function applyMissionState(missionId) {
       stopPlayback(false);
       state.undoStack = [];
       state.resultsById = {};
       state.isStale = false;
       state.missionJustWon = false;
+      state.autoAdvanceCancelled = false;
       state.currentTrace = null;
       state.currentStepIdx = -1;
 
@@ -333,14 +413,66 @@
       stage.resetIdle();
       updateVariableMonitor(null, null);
       renderIdleFeedback();
+      return { mission, missions };
+    }
+
+    function selectMission(missionId, autoDemo) {
+      cancelAutoAdvance(false, false);
+      cancelActiveTransition();
+      const { mission, missions } = applyMissionState(missionId);
+      state.justEnteredMissionId = mission.id;
       persist();
       renderAll();
+      triggerPanelEntranceAnimations();
 
       if (autoDemo) {
         runBuyerAuto(getBuyerSpecByCaseId(state.selectedCaseId), 'single');
       } else {
         showToast(`Kasus ${mission.number}/${missions.length} dimuat. Klik Lihat Bug Kasus Ini atau Uji Nilai Batas!`);
       }
+    }
+
+    function transitionToMission(missionId, autoDemo = true) {
+      if (!missionId || state.isTransitioning) return;
+      cancelAutoAdvance(false, false);
+
+      const missions = getActiveMissions();
+      const fromMission = getActiveMission();
+      const toMission = missions.find((m) => m.id === missionId);
+      if (!toMission || !fromMission || fromMission.id === toMission.id) {
+        selectMission(missionId, autoDemo);
+        return;
+      }
+
+      stopPlayback(false);
+      state.isTransitioning = true;
+      const token = (state.transitionToken += 1);
+      updateControlButtons();
+      sfx.playMissionTransition();
+
+      stage.playMissionTransition({
+        fromNumber: fromMission.number,
+        toNumber: toMission.number,
+        toTitle: toMission.shortTitle || toMission.title,
+        onMidpoint() {
+          if (token !== state.transitionToken) return;
+          applyMissionState(toMission.id);
+          state.justEnteredMissionId = toMission.id;
+          persist();
+          renderAll();
+          triggerPanelEntranceAnimations();
+        },
+        onComplete() {
+          if (token !== state.transitionToken) return;
+          state.isTransitioning = false;
+          state.justEnteredMissionId = null;
+          updateControlButtons();
+          if (autoDemo) {
+            runBuyerAuto(getBuyerSpecByCaseId(state.selectedCaseId), 'single');
+          }
+          showToast(`Pindah ke Kasus ${toMission.number}/${missions.length}: ${toMission.shortTitle}`);
+        },
+      });
     }
 
     function renderMissionUI() {
@@ -357,6 +489,9 @@
           const isSolved = doneSet.has(m.id);
           const classes = ['mission-pill'];
           if (isActive) classes.push('is-active');
+          if (isActive && state.justEnteredMissionId === m.id) {
+            classes.push('is-newly-active');
+          }
           if (isSolved) classes.push('is-solved');
           const prefix = isSolved ? '[OK] ' : '';
           return `<button type="button" class="${classes.join(' ')}" data-mission-id="${m.id}" aria-pressed="${isActive}">${prefix}Kasus ${m.number}</button>`;
@@ -393,15 +528,49 @@
         const idx = missions.findIndex((m) => m.id === activeMission.id);
         const nextMission = missions[idx + 1] || missions.find((m) => !doneSet.has(m.id));
         const allDone = doneCount >= missions.length;
-        els.missionWinMsg.textContent = allDone
-          ? `Luar biasa! Seluruh ${missions.length}/${missions.length} kasus di Jalur ${state.track} sudah LULUS! Kirim ke Spreadsheet & unduh PDF sekarang.`
-          : `Kasus ${activeMission.number} berhasil diperbaiki! (${doneCount}/${missions.length} kasus lulus, selesaikan semua untuk buka kirim hasil)`;
-        els.btnNextMission.hidden = !nextMission;
-        els.btnNextMission.dataset.nextId = nextMission ? nextMission.id : '';
+        const autoTarget = state.autoAdvanceTargetId
+          ? missions.find((m) => m.id === state.autoAdvanceTargetId) || nextMission
+          : null;
+        const wasHidden = els.missionWinBar.hidden;
+
+        if (autoTarget) {
+          const secLeft = Math.max(1, state.autoAdvanceRemainingSec || 1);
+          els.missionWinMsg.textContent =
+            `Kasus ${activeMission.number} berhasil diperbaiki! Pindah otomatis ke Kasus ${autoTarget.number} dalam ${secLeft} detik...`;
+          els.btnCancelAutoNext.hidden = false;
+          els.btnNextMission.hidden = false;
+          els.btnNextMission.textContent = `Lanjut ke Kasus ${autoTarget.number}`;
+          els.btnNextMission.dataset.nextId = autoTarget.id;
+          if (els.missionCountdownTrack) els.missionCountdownTrack.hidden = false;
+        } else {
+          if (allDone) {
+            els.missionWinMsg.textContent =
+              `Luar biasa! Seluruh ${missions.length}/${missions.length} kasus di Jalur ${state.track} sudah LULUS! Kirim ke Spreadsheet & unduh PDF sekarang.`;
+          } else if (state.autoAdvanceCancelled) {
+            els.missionWinMsg.textContent =
+              `Kasus ${activeMission.number} berhasil diperbaiki! Auto-lanjut ditahan (${doneCount}/${missions.length} kasus lulus).`;
+          } else {
+            els.missionWinMsg.textContent =
+              `Kasus ${activeMission.number} berhasil diperbaiki! (${doneCount}/${missions.length} kasus lulus, selesaikan semua untuk buka kirim hasil)`;
+          }
+          els.btnCancelAutoNext.hidden = true;
+          els.btnNextMission.hidden = !nextMission;
+          els.btnNextMission.textContent = nextMission
+            ? `Lanjut ke Kasus ${nextMission.number}`
+            : 'Lanjut Kasus Berikutnya';
+          els.btnNextMission.dataset.nextId = nextMission ? nextMission.id : '';
+          if (els.missionCountdownTrack) els.missionCountdownTrack.hidden = true;
+        }
         els.btnWinExport.hidden = !allDone;
         els.missionWinBar.hidden = false;
+        if (wasHidden) {
+          restartElementAnimation(els.missionWinBar, 'is-entering');
+        }
       } else {
         els.missionWinBar.hidden = true;
+        els.missionWinBar.classList.remove('is-entering');
+        els.btnCancelAutoNext.hidden = true;
+        if (els.missionCountdownTrack) els.missionCountdownTrack.hidden = true;
       }
 
       updateExportLockUI();
@@ -444,10 +613,12 @@
     }
 
     function updateControlButtons() {
-      const busyAuto = state.runningMode === 'single' || state.runningMode === 'batch';
+      const busyAuto =
+        state.runningMode === 'single' || state.runningMode === 'batch' || state.isTransitioning;
       els.btnRunOne.disabled = busyAuto;
       els.btnRunAll.disabled = busyAuto;
-      els.btnStop.disabled = state.runningMode === 'idle' && state.currentTrace === null;
+      els.btnStop.disabled =
+        (state.runningMode === 'idle' && state.currentTrace === null) || state.isTransitioning;
       els.btnRunAll.textContent =
         state.track === 'C' ? 'Uji 9 Nilai Batas' : 'Uji 6 Nilai Batas';
     }
@@ -541,6 +712,50 @@
       return cases.find((c) => c.id === caseId) || cases[0];
     }
 
+    function getNextAutoMission(activeMission, missions, doneSet, wasAllDoneBefore) {
+      if (!activeMission || missions.length === 0) return null;
+      const allDoneNow = missions.every((m) => doneSet.has(m.id));
+      if (!wasAllDoneBefore && allDoneNow) return null;
+
+      const idx = missions.findIndex((m) => m.id === activeMission.id);
+      if (idx >= 0 && idx + 1 < missions.length) {
+        return missions[idx + 1];
+      }
+      if (!allDoneNow) {
+        return missions.find((m) => !doneSet.has(m.id)) || null;
+      }
+      return null;
+    }
+
+    function scheduleAutoAdvance(nextMission) {
+      if (!nextMission) return;
+      clearAutoAdvanceTimers();
+      const delayMs = stage.reducedMotion ? 1600 : 2000;
+      state.autoAdvanceTargetId = nextMission.id;
+      state.autoAdvanceCancelled = false;
+      state.autoAdvanceRemainingSec = Math.max(1, Math.ceil(delayMs / 1000));
+      startCountdownBar(delayMs);
+
+      state.autoAdvanceIntervalId = global.setInterval(() => {
+        if (!state.autoAdvanceTargetId) {
+          clearAutoAdvanceTimers();
+          return;
+        }
+        if (state.autoAdvanceRemainingSec > 1) {
+          state.autoAdvanceRemainingSec -= 1;
+          renderMissionUI();
+        }
+      }, 1000);
+
+      state.autoAdvanceTimerId = global.setTimeout(() => {
+        const targetId = state.autoAdvanceTargetId;
+        clearAutoAdvanceTimers();
+        if (targetId) {
+          transitionToMission(targetId, true);
+        }
+      }, delayMs);
+    }
+
     function checkMissionVictory() {
       const cases = AK.getCasesForTrack(state.track);
       let okCount = 0;
@@ -557,19 +772,32 @@
       const missions = getActiveMissions();
       if (!state.isStale && testedCount === cases.length && okCount === cases.length) {
         if (activeMission) {
+          const wasAllDoneBefore = isAllMissionsComplete();
           if (!state.completedMissions.includes(activeMission.id)) {
             state.completedMissions.push(activeMission.id);
           }
-          const doneCount = missions.filter((m) => state.completedMissions.includes(m.id)).length;
+          const doneSet = new Set(state.completedMissions);
+          const doneCount = missions.filter((m) => doneSet.has(m.id)).length;
           state.missionJustWon = true;
           persist();
           sfx.playMissionWin();
-          showToast(`Selamat! Kasus ${activeMission.number} LULUS (${doneCount}/${missions.length}).`);
+
+          const nextAuto = getNextAutoMission(activeMission, missions, doneSet, wasAllDoneBefore);
+          if (nextAuto) {
+            scheduleAutoAdvance(nextAuto);
+            showToast(
+              `Selamat! Kasus ${activeMission.number} LULUS. Pindah otomatis ke Kasus ${nextAuto.number}...`
+            );
+          } else {
+            clearAutoAdvanceTimers();
+            showToast(`Selamat! Kasus ${activeMission.number} LULUS (${doneCount}/${missions.length}).`);
+          }
         }
       }
     }
 
     function prepareSimulation(buyerSpec, mode) {
+      cancelAutoAdvance(false, true);
       stopPlayback(false, mode === 'batch');
       state.runningMode = mode;
       state.currentBuyer = buyerSpec;
@@ -903,8 +1131,16 @@
       const nextId = els.btnNextMission.dataset.nextId;
       if (!nextId) return;
       sfx.playChime();
-      selectMission(nextId, true);
+      transitionToMission(nextId, true);
     });
+
+    if (els.btnCancelAutoNext) {
+      els.btnCancelAutoNext.addEventListener('click', () => {
+        cancelAutoAdvance(true, true);
+        sfx.playClick();
+        showToast('Auto-lanjut ditahan. Klik Lanjut saat siap berpindah kasus.');
+      });
+    }
 
     function closeMobileHudMenu() {
       if (!els.hudControls.classList.contains('is-open')) return;
@@ -1070,6 +1306,8 @@
         els.btnResetAllProgress.classList.add('btn-secondary');
 
         stopPlayback(false);
+        cancelAutoAdvance(false, false);
+        cancelActiveTransition();
         const firstMission = getActiveMissions()[0];
         state.completedMissions = [];
         state.debugHistory = [];
@@ -1310,6 +1548,8 @@
         state.debugHistory = [];
 
         closeSetupModal();
+        clearAutoAdvanceTimers();
+        cancelActiveTransition();
         stage.resetIdle();
         updateVariableMonitor(null, null);
         renderIdleFeedback();
@@ -1492,6 +1732,11 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        if (state.autoAdvanceTargetId) {
+          cancelAutoAdvance(true, true);
+          sfx.playClick();
+          showToast('Auto-lanjut ditahan.');
+        }
         if (els.hudControls.classList.contains('is-open')) {
           els.hudControls.classList.remove('is-open');
           els.hudMenuToggle.setAttribute('aria-expanded', 'false');

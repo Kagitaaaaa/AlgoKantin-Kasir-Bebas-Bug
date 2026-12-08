@@ -144,6 +144,19 @@
       };
 
       this.stepBadge = 'SIAP';
+      this.transition = {
+        active: false,
+        progress: 0,
+        durationMs: 780,
+        startMs: 0,
+        fromNumber: 1,
+        toNumber: 2,
+        toTitle: '',
+        swapped: false,
+        onMidpoint: null,
+        onComplete: null,
+        safetyTimer: null,
+      };
       this.loadAssets();
     }
 
@@ -221,6 +234,9 @@
       if (this.reducedMotion) {
         this.trauma = 0;
         this.exitingBuyer = null;
+        if (this.transition.active) {
+          this.finishMissionTransition();
+        }
         this.queue.forEach((actor, i) => {
           const s = QUEUE_SLOTS[i];
           actor.x = s.x;
@@ -231,6 +247,63 @@
         });
       }
       this.render();
+    }
+
+    cancelMissionTransition() {
+      if (this.transition.safetyTimer) {
+        global.clearTimeout(this.transition.safetyTimer);
+        this.transition.safetyTimer = null;
+      }
+      this.transition.active = false;
+      this.transition.swapped = false;
+      this.transition.onMidpoint = null;
+      this.transition.onComplete = null;
+      this.render();
+    }
+
+    finishMissionTransition() {
+      const tr = this.transition;
+      if (!tr.active) return;
+      const onMidpoint = tr.onMidpoint;
+      const onComplete = tr.onComplete;
+      const needsSwap = !tr.swapped;
+      this.cancelMissionTransition();
+      if (needsSwap && typeof onMidpoint === 'function') {
+        onMidpoint();
+      }
+      if (typeof onComplete === 'function') {
+        onComplete();
+      }
+    }
+
+    playMissionTransition(options) {
+      const opts = options || {};
+      const onMidpoint = typeof opts.onMidpoint === 'function' ? opts.onMidpoint : null;
+      const onComplete = typeof opts.onComplete === 'function' ? opts.onComplete : null;
+      this.cancelMissionTransition();
+
+      if (this.reducedMotion || this.paused) {
+        if (onMidpoint) onMidpoint();
+        if (onComplete) onComplete();
+        return;
+      }
+
+      const durationMs = Math.max(520, Math.round(780 / Math.max(0.75, Math.min(1.5, this.speed))));
+      this.transition.active = true;
+      this.transition.progress = 0;
+      this.transition.durationMs = durationMs;
+      this.transition.startMs = performance.now();
+      this.transition.fromNumber = Number(opts.fromNumber) || 1;
+      this.transition.toNumber = Number(opts.toNumber) || 2;
+      this.transition.toTitle = String(opts.toTitle || '');
+      this.transition.swapped = false;
+      this.transition.onMidpoint = onMidpoint;
+      this.transition.onComplete = onComplete;
+
+      // Safety fallback prevents stalled transitions if requestAnimationFrame is throttled in a background tab.
+      this.transition.safetyTimer = global.setTimeout(() => {
+        this.finishMissionTransition();
+      }, durationMs + 160);
     }
 
     moveActorTo(actor, targetSlot) {
@@ -495,6 +568,26 @@
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.vy += (p.shape === 'dust' ? 80 : 280) * dt;
+      }
+
+      this.updateMissionTransition();
+    }
+
+    updateMissionTransition() {
+      const tr = this.transition;
+      if (!tr.active) return;
+      const elapsed = Math.max(0, performance.now() - tr.startMs);
+      tr.progress = Math.min(1, elapsed / tr.durationMs);
+
+      if (tr.progress >= 0.46 && !tr.swapped) {
+        tr.swapped = true;
+        if (typeof tr.onMidpoint === 'function') {
+          tr.onMidpoint();
+        }
+      }
+
+      if (tr.progress >= 1) {
+        this.finishMissionTransition();
       }
     }
 
@@ -945,6 +1038,134 @@
 
       // 8. Razor-Sharp Thermal Receipt
       this.drawReceipt(ctx);
+
+      // 9. 16-bit Pixel Shutter & Chapter Plaque during Mission Auto-Advance
+      if (this.transition.active) {
+        this.drawMissionTransition(ctx);
+      }
+
+      ctx.restore();
+    }
+
+    drawMissionTransition(ctx) {
+      const tr = this.transition;
+      const p = tr.progress;
+      let cover = 0;
+      if (p < 0.38) {
+        cover = easeInOutQuad(p / 0.38);
+      } else if (p <= 0.62) {
+        cover = 1;
+      } else {
+        cover = 1 - easeInOutQuad((p - 0.62) / 0.38);
+      }
+
+      const bands = 8;
+      const bandH = Math.ceil(STAGE_H / bands);
+      const bandW = Math.round(STAGE_W * cover);
+
+      ctx.save();
+      for (let i = 0; i < bands; i += 1) {
+        if (bandW <= 0) continue;
+        const y = i * bandH;
+        const fromLeft = i % 2 === 0;
+        const x = fromLeft ? 0 : STAGE_W - bandW;
+
+        ctx.fillStyle = '#07142C';
+        ctx.fillRect(x, y, bandW, bandH + 1);
+
+        ctx.fillStyle = '#0F2958';
+        ctx.fillRect(x, y + 6, bandW, 4);
+
+        const edgeW = Math.min(20, bandW);
+        const royalX = fromLeft ? x + bandW - edgeW : x;
+        ctx.fillStyle = '#1A61D5';
+        ctx.fillRect(royalX, y, edgeW, bandH + 1);
+
+        const cyanW = Math.min(6, bandW);
+        const cyanX = fromLeft ? x + bandW - cyanW : x;
+        ctx.fillStyle = '#7DD3FC';
+        ctx.fillRect(cyanX, y, cyanW, bandH + 1);
+      }
+
+      if (p >= 0.22 && p <= 0.80) {
+        let plaqueScale = 1;
+        let plaqueAlpha = 1;
+        if (p < 0.38) {
+          const u = (p - 0.22) / 0.16;
+          plaqueScale = 0.86 + 0.14 * easeOutBack(u);
+          plaqueAlpha = Math.min(1, u * 1.4);
+        } else if (p > 0.66) {
+          const u = (p - 0.66) / 0.14;
+          plaqueScale = 1 - 0.08 * u;
+          plaqueAlpha = Math.max(0, 1 - u);
+        }
+
+        const pw = 740;
+        const ph = 228;
+        ctx.save();
+        ctx.globalAlpha = plaqueAlpha;
+        ctx.translate(STAGE_W / 2, STAGE_H / 2);
+        ctx.scale(plaqueScale, plaqueScale);
+
+        const px = -pw / 2;
+        const py = -ph / 2;
+
+        ctx.fillStyle = '#020814';
+        this.roundRectPath(ctx, px + 8, py + 10, pw, ph, 16);
+        ctx.fill();
+
+        ctx.fillStyle = '#0A1D3D';
+        this.roundRectPath(ctx, px, py, pw, ph, 16);
+        ctx.fill();
+        ctx.strokeStyle = '#141820';
+        ctx.lineWidth = 6;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#3B82F6';
+        ctx.lineWidth = 4;
+        this.roundRectPath(ctx, px + 8, py + 8, pw - 16, ph - 16, 12);
+        ctx.stroke();
+
+        // Gold corner pixel rivets matching the stage frame
+        const rivets = [
+          [px + 14, py + 14],
+          [px + pw - 26, py + 14],
+          [px + 14, py + ph - 26],
+          [px + pw - 26, py + ph - 26],
+        ];
+        rivets.forEach(([rx, ry]) => {
+          ctx.fillStyle = '#141820';
+          ctx.fillRect(rx - 2, ry - 2, 16, 16);
+          ctx.fillStyle = '#FACC15';
+          ctx.fillRect(rx, ry, 12, 12);
+        });
+
+        const chipW = 292;
+        const chipH = 40;
+        ctx.fillStyle = '#15803D';
+        this.roundRectPath(ctx, -chipW / 2, py + 28, chipW, chipH, 999);
+        ctx.fill();
+        ctx.strokeStyle = '#141820';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.textAlign = 'center';
+        ctx.font = `bold 23px ${RECEIPT_FONT}`;
+        ctx.fillText(`KASUS ${tr.fromNumber} SELESAI!`, 0, py + 55);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = `bold 44px ${RECEIPT_FONT}`;
+        ctx.fillText(`LANJUT KE KASUS ${tr.toNumber}`, 0, py + 124);
+
+        if (tr.toTitle) {
+          ctx.fillStyle = '#FEF08A';
+          ctx.font = `bold 25px ${RECEIPT_FONT}`;
+          ctx.fillText(tr.toTitle, 0, py + 174, pw - 72);
+        }
+
+        ctx.restore();
+      }
 
       ctx.restore();
     }

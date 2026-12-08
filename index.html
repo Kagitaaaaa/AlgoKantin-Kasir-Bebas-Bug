@@ -107,11 +107,17 @@
       </div>
 
       <div id="mission-win-bar" class="mission-win-bar" hidden role="status" aria-live="polite">
-        <div class="mission-win-text">
-          <span class="status-badge status-ok">LULUS!</span>
-          <strong id="mission-win-msg">Kasus berhasil diperbaiki! Semua pembeli senang.</strong>
+        <div class="mission-win-main">
+          <div class="mission-win-text">
+            <span class="status-badge status-ok">LULUS!</span>
+            <strong id="mission-win-msg">Kasus berhasil diperbaiki! Semua pembeli senang.</strong>
+          </div>
+          <div id="mission-countdown-track" class="mission-countdown-track" hidden aria-hidden="true">
+            <div id="mission-countdown-fill" class="mission-countdown-fill"></div>
+          </div>
         </div>
         <div class="btn-row">
+          <button type="button" id="btn-cancel-auto-next" class="btn btn-secondary btn-sm" hidden>Tahan Auto</button>
           <button type="button" id="btn-next-mission" class="btn btn-primary btn-sm">Lanjut Kasus Berikutnya</button>
           <button type="button" id="btn-win-export" class="btn btn-ok btn-sm">Kirim ke Spreadsheet &amp; Unduh PDF</button>
         </div>
