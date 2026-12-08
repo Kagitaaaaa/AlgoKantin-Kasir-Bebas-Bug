@@ -55,9 +55,14 @@
     const v = Number(raw.version || 0);
     if (v !== SAVE_VERSION) return null;
 
-    const validMissionIds = Array.isArray(AK.MISSION_CASES)
-      ? AK.MISSION_CASES.map((m) => m.id)
-      : [];
+    let track = ['A', 'B', 'C'].includes(raw.track) ? raw.track : 'B';
+    const allowedMissions =
+      typeof AK.getMissionsForTrack === 'function'
+        ? AK.getMissionsForTrack(track)
+        : Array.isArray(AK.MISSION_CASES)
+          ? AK.MISSION_CASES
+          : [];
+    const validMissionIds = allowedMissions.map((m) => m.id);
     const fallbackMissionId = validMissionIds[0] || 'misi_1_operator';
     const rawMissionId = typeof raw.activeMissionId === 'string' ? raw.activeMissionId : '';
     const hasValidMission =
@@ -66,12 +71,9 @@
       (validMissionIds.length === 0 || validMissionIds.includes(rawMissionId));
     const activeMissionId = hasValidMission ? rawMissionId : fallbackMissionId;
 
-    let track = ['A', 'B', 'C'].includes(raw.track) ? raw.track : 'B';
     let logic = isValidLogic(raw.logic) ? raw.logic : AK.createCanonicalLogic();
-    if (rawMissionId === 'free' && Array.isArray(AK.MISSION_CASES) && AK.MISSION_CASES[0]) {
-      const firstMission = AK.MISSION_CASES[0];
-      track = firstMission.track;
-      logic = firstMission.buildLogic();
+    if (!hasValidMission && allowedMissions[0]) {
+      logic = allowedMissions[0].buildLogic();
     }
 
     const profile = Object.assign(defaultProfile(), raw.profile || {});
@@ -92,22 +94,36 @@
       (raw.profile && raw.profile.debugNotes) || {}
     );
 
+    const hasIdentity = Boolean(
+      String(profile.groupNumber || '').trim() && String(profile.members || '').trim()
+    );
+    const setupLocked = Boolean(raw.setupLocked) && hasIdentity;
+
     const selectedCaseId = Number(raw.selectedCaseId);
+    const maxCaseId = track === 'C' ? 9 : 6;
     const activeTab = VALID_TABS.includes(raw.activeTab) ? raw.activeTab : 'tab-blocks';
 
     return {
       version: SAVE_VERSION,
+      setupLocked,
       track,
       logic,
       activeMissionId,
       completedMissions: Array.isArray(raw.completedMissions)
-        ? Array.from(new Set(raw.completedMissions.filter((id) => typeof id === 'string'))).slice(0, 12)
+        ? Array.from(
+            new Set(
+              raw.completedMissions.filter(
+                (id) => typeof id === 'string' && (validMissionIds.length === 0 || validMissionIds.includes(id))
+              )
+            )
+          ).slice(0, 12)
         : [],
       resultsById: sanitizeResultsById(raw.resultsById),
       isStale: Boolean(raw.isStale),
-      selectedCaseId: Number.isInteger(selectedCaseId) && selectedCaseId >= 1 && selectedCaseId <= 9
-        ? selectedCaseId
-        : 5,
+      selectedCaseId:
+        Number.isInteger(selectedCaseId) && selectedCaseId >= 1 && selectedCaseId <= maxCaseId
+          ? selectedCaseId
+          : 5,
       missionJustWon: Boolean(raw.missionJustWon),
       activeTab,
       muted: Boolean(raw.muted),

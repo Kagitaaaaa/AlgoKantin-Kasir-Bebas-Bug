@@ -74,8 +74,16 @@
     const allClean = !ctxState.isStale && testedCount === totalCases && okCount === totalCases;
     const scoreText = `${okCount}/${totalCases}`;
     const completedMissions = Array.isArray(ctxState.completedMissions) ? ctxState.completedMissions : [];
-    const totalMissions = (AK.MISSION_CASES && AK.MISSION_CASES.length) || 6;
-    const missionSummary = `${completedMissions.length}/${totalMissions} Kasus`;
+    const trackMissions =
+      typeof AK.getMissionsForTrack === 'function'
+        ? AK.getMissionsForTrack(track)
+        : Array.isArray(AK.MISSION_CASES)
+          ? AK.MISSION_CASES
+          : [];
+    const totalMissions = trackMissions.length || 5;
+    const doneSet = new Set(completedMissions);
+    const doneMissionsCount = trackMissions.filter((m) => doneSet.has(m.id)).length;
+    const missionSummary = `${doneMissionsCount}/${totalMissions} Kasus`;
 
     const sheetRows = rows.map((r) => ({
       Timestamp: timestamp,
@@ -711,14 +719,20 @@
     ctx.fillText(dataset.scoreText, sumX + 22, rowY + 102);
     ctx.fillText(dataset.missionSummary, sumX + 286, rowY + 102);
 
-    const missions = Array.isArray(AK.MISSION_CASES) ? AK.MISSION_CASES : [];
+    const missions =
+      typeof AK.getMissionsForTrack === 'function'
+        ? AK.getMissionsForTrack(dataset.track)
+        : Array.isArray(AK.MISSION_CASES)
+          ? AK.MISSION_CASES
+          : [];
     const doneSet = new Set(Array.isArray(dataset.completedMissions) ? dataset.completedMissions : []);
     const pillStartX = sumX + 22;
     const pillY = rowY + 122;
     const pillGap = 8;
-    const pillW = Math.floor((sumW - 44 - pillGap * 5) / 6);
+    const pillCount = Math.max(1, missions.length);
+    const pillW = Math.floor((sumW - 44 - pillGap * (pillCount - 1)) / pillCount);
 
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < missions.length; i += 1) {
       const mItem = missions[i];
       const mDone = mItem ? doneSet.has(mItem.id) : false;
       const px = pillStartX + i * (pillW + pillGap);

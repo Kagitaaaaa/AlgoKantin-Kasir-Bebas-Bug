@@ -125,9 +125,19 @@ textarea {
 
 button:disabled,
 select:disabled,
-input:disabled {
+input:disabled,
+textarea:disabled {
   cursor: not-allowed;
   opacity: 0.52;
+}
+
+.text-input.is-locked-field:disabled,
+.textarea-input.is-locked-field:disabled {
+  opacity: 1;
+  background: var(--bg-row-even);
+  color: #e2e8f0;
+  border-color: #3b76d4;
+  cursor: not-allowed;
 }
 
 :focus-visible {
@@ -354,35 +364,24 @@ input:disabled {
   flex-wrap: wrap;
 }
 
-.track-switcher {
+.session-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 14px;
   background: var(--bg-panel-deep);
-  border: 2px solid #2659b5;
-  border-radius: 12px;
-}
-
-.track-btn {
-  min-height: 34px;
-  padding: 6px 12px;
-  background: var(--ghost-bg);
   color: var(--ink-sky);
-  box-shadow:
-    inset 0 2px 0 var(--ghost-hi),
-    inset 0 -2px 0 var(--ghost-shade),
-    0 2px 0 var(--ink-dark);
+  border: 2px solid #3b82f6;
+  border-radius: var(--radius-btn);
+  box-shadow: inset 0 2px 0 rgba(125, 211, 252, 0.14);
+  font-size: 20px;
+  cursor: default;
 }
 
-.track-btn[aria-pressed='true'] {
-  background: var(--blue-royal);
-  color: #ffffff;
-  border-color: var(--yellow-dec);
-  box-shadow:
-    inset 0 2px 0 var(--blue-hi),
-    inset 0 -2px 0 var(--blue-shade),
-    0 2px 0 var(--ink-dark);
+.session-badge strong {
+  font-weight: 400;
+  color: var(--yellow-hi);
 }
 
 /* Mission Cases Progression Bar & Active Case Card */
@@ -2621,6 +2620,115 @@ input:disabled {
   color: var(--yellow-hi);
 }
 
+.export-lock-note {
+  margin: 0;
+  padding: 6px 10px;
+  background: var(--bg-panel-deep);
+  border: 2px solid #2659b5;
+  border-radius: var(--radius-pill);
+  color: var(--ink-sky);
+  font-size: 18px;
+}
+
+/* Startup Setup Modal (Identity + Track Lock) */
+.setup-lock-pill {
+  padding: 4px 12px;
+  background: var(--bg-panel-deep);
+  color: var(--yellow-hi);
+  border: 2px solid var(--yellow-dec);
+  border-radius: 999px;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.setup-track-fieldset {
+  margin: 0;
+  padding: 10px 12px 12px;
+  background: var(--bg-panel-deep);
+  border: 2px solid #2659b5;
+  border-radius: var(--radius-card);
+}
+
+.setup-track-fieldset[aria-invalid='true'] {
+  border-color: var(--bug-hi);
+}
+
+.setup-track-legend {
+  padding: 0 8px;
+  font-size: 19px;
+  color: var(--cyan-glow);
+}
+
+.setup-track-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.track-choice-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: var(--bg-row-even);
+  border: 3px solid #1e4794;
+  border-radius: var(--radius-btn);
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.track-choice-card:hover {
+  background: #143570;
+  border-color: var(--cyan-glow);
+}
+
+.track-choice-card:focus-within {
+  outline: 3px solid var(--cyan-glow);
+  outline-offset: 2px;
+}
+
+.track-choice-card:has(input:checked) {
+  background: var(--blue-royal);
+  border-color: var(--yellow-dec);
+  box-shadow:
+    inset 0 2px 0 var(--blue-hi),
+    0 3px 0 var(--ink-dark);
+}
+
+.track-choice-radio {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 3px 0 0;
+  accent-color: var(--yellow-dec);
+}
+
+.track-choice-content {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.track-choice-title {
+  font-weight: 400;
+  font-size: 20px;
+  color: #ffffff;
+  line-height: 1.15;
+}
+
+.track-choice-desc {
+  font-size: 17px;
+  color: var(--ink-sky);
+  line-height: 1.25;
+}
+
+.text-input[aria-invalid='true'],
+.textarea-input[aria-invalid='true'] {
+  border-color: var(--bug-hi);
+}
+
 .sheets-settings-box {
   margin-top: 4px;
   padding: 10px 14px;
@@ -2759,11 +2867,10 @@ input:disabled {
     gap: 8px;
   }
 
-  .hud-controls.is-open .track-switcher {
+  .hud-controls.is-open .session-badge {
     grid-column: 1 / -1;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
     width: 100%;
+    justify-content: center;
   }
 
   .hud-controls.is-open #btn-open-export {
@@ -2772,7 +2879,7 @@ input:disabled {
   }
 
   .hud-controls .btn,
-  .track-btn,
+  .track-choice-card,
   .tab-btn,
   .connector-select,
   .diamond-select,
@@ -3106,6 +3213,7 @@ input:disabled {
 
   .form-grid-2,
   .form-grid-3,
+  .setup-track-grid,
   .calc-inputs,
   .export-primary-pair {
     grid-template-columns: 1fr;

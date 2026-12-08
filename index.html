@@ -37,10 +37,8 @@
       </button>
 
       <nav id="hud-controls" class="hud-controls" aria-label="Kontrol utama simulasi">
-        <div class="track-switcher" role="group" aria-label="Pilih jalur diferensiasi">
-          <button type="button" class="btn track-btn" data-track="A" aria-pressed="false" title="Jalur A Pendampingan">Jalur A</button>
-          <button type="button" class="btn track-btn" data-track="B" aria-pressed="true" title="Jalur B Reguler">Jalur B</button>
-          <button type="button" class="btn track-btn" data-track="C" aria-pressed="false" title="Jalur C Pengayaan (+ uangBayar)">Jalur C</button>
+        <div id="hud-session-badge" class="session-badge" aria-live="polite" title="Identitas kelompok dan jalur belajar terkunci selama simulasi">
+          Kelompok - | Jalur -
         </div>
 
         <button type="button" id="btn-open-guide" class="btn btn-amber">
@@ -293,8 +291,8 @@
           </div>
 
           <div class="trace-footer">
-            <span class="trace-tip">Selesaikan 6/6 Kasus untuk membuka Kirim Sheets &amp; PDF.</span>
-            <button type="button" id="btn-footer-export" class="btn btn-cyan btn-sm">Terkunci (0/6 Kasus)</button>
+            <span id="trace-unlock-tip" class="trace-tip">Selesaikan seluruh kasus untuk membuka Kirim Sheets &amp; PDF.</span>
+            <button type="button" id="btn-footer-export" class="btn btn-cyan btn-sm">Terkunci (0/5 Kasus)</button>
           </div>
         </div>
       </section>
@@ -339,7 +337,7 @@
       </div>
       <div class="modal-body">
         <div class="guide-rule-box">
-          <strong>Misi Kamu: Perbaiki 6 Kasus Bug Mesin Kasir Kantin!</strong>
+          <strong>Misi Kamu: Perbaiki Kasus Bug Mesin Kasir Kantin!</strong>
           <p>Aturan promo resmi kantin (sesuai papan tulis di panggung):</p>
           <ul class="guide-list">
             <li>Belanja <strong>minimal Rp50.000</strong> (<code>subtotal &gt;= 50000</code>) mendapat <strong>Diskon 20%</strong>.</li>
@@ -350,7 +348,7 @@
 
         <ol class="guide-steps-list">
           <li>
-            <strong>Langkah 1: Pilih Kasus di Bar Atas (Kasus 1 sampai 6)</strong>
+            <strong>Langkah 1: Pilih Kasus di Bar Atas (Kasus 1-5 atau 1-6)</strong>
             <p>Setiap kasus punya bug nyata dari Modul Ajar. Klik <strong>Lihat Bug Kasus Ini</strong> untuk melihat pembeli protes karena salah hitung.</p>
           </li>
           <li>
@@ -359,15 +357,15 @@
           </li>
           <li>
             <strong>Apa beda Jalur A, Jalur B, dan Jalur C?</strong>
-            <p><strong>Jalur A</strong> (Pendampingan) menyediakan dropdown bantuan + tab <strong>Bantuan</strong> (5 simbol &amp; kalkulator persen); <strong>Jalur B</strong> (Reguler) adalah mode standar 6 uji diskon; <strong>Jalur C</strong> (Pengayaan) menambah cek <code>uangBayar</code> (Kembalian vs Uang Kurang, total 9 uji).</p>
+            <p>Jalur dipilih dan dikunci di awal sebelum bermain. <strong>Jalur A</strong> (Pendampingan) menyediakan dropdown bantuan + tab <strong>Bantuan</strong> untuk Kasus 1 sampai 5; <strong>Jalur B</strong> (Reguler) adalah mode standar 6 uji diskon untuk Kasus 1 sampai 5; <strong>Jalur C</strong> (Pengayaan) menambah cek <code>uangBayar</code> dan Kasus 6 (total 9 uji).</p>
           </li>
           <li>
-            <strong>Langkah 3: Klik Uji 6 Nilai Batas (atau 9 di Kasus 6)</strong>
+            <strong>Langkah 3: Klik Uji 6 Nilai Batas (atau 9 di Jalur C)</strong>
             <p>Antrean siswa akan maju bergantian satu per satu. Jika logika sudah benar, siswa melompat kegirangan (<strong>OK!</strong>) dan kasus langsung ditandai <strong>LULUS</strong>.</p>
           </li>
           <li>
-            <strong>Langkah 4: Selesaikan Semua 6/6 Kasus lalu Kirim ke Google Sheets &amp; Unduh PDF</strong>
-            <p>Tombol <strong>Sheets &amp; PDF</strong> otomatis terbuka setelah seluruh <strong>6/6 Kasus</strong> lulus. Isi Nomor Kelompok &amp; Nama Anggota, lalu kirim rekap ke Google Sheets atau unduh laporan PDF.</p>
+            <strong>Langkah 4: Selesaikan Semua Kasus lalu Kirim ke Google Sheets &amp; Unduh PDF</strong>
+            <p>Tombol <strong>Sheets &amp; PDF</strong> otomatis terbuka setelah seluruh kasus di jalurmu lulus. Identitas kelompok dan anggota sudah terkunci dari awal, lalu isi Catatan Debugging Jujur sebelum mengirim rekap atau mengunduh PDF.</p>
           </li>
         </ol>
 
@@ -378,7 +376,75 @@
     </div>
   </div>
 
-  <!-- Modal Identitas Kelompok, Kirim Spreadsheet Otomatis & Unduh PDF/PNG -->
+  <!-- Modal Identitas Awal Kelompok & Pemilihan Jalur Sebelum Bermain -->
+  <div id="setup-modal-backdrop" class="modal-backdrop" hidden>
+    <div id="setup-modal" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="setup-modal-title">
+      <div class="modal-header">
+        <h2 id="setup-modal-title">Identitas Kelompok &amp; Pilihan Jalur</h2>
+        <span class="setup-lock-pill">Wajib diisi sebelum bermain</span>
+      </div>
+      <form id="setup-form" class="modal-body export-compact-body" novalidate>
+        <p class="modal-desc">
+          Lengkapi identitas kelompok dan pilih jalur belajar sebelum memulai simulasi. Identitas dan jalur akan dikunci selama sesi berlangsung.
+        </p>
+
+        <div class="form-grid-3">
+          <div class="field-group">
+            <label for="setup-group-no">Nomor Kelompok (Wajib)</label>
+            <input id="setup-group-no" class="text-input" type="text" placeholder="misal 3" required autocomplete="off" />
+          </div>
+          <div class="field-group">
+            <label for="setup-class">Kelas</label>
+            <input id="setup-class" class="text-input" type="text" placeholder="misal X PPLG 1" autocomplete="off" />
+          </div>
+          <div class="field-group">
+            <label for="setup-date">Tanggal Praktik</label>
+            <input id="setup-date" class="text-input" type="date" />
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="setup-members">Nama Anggota Kelompok (Wajib, pisahkan dengan koma)</label>
+          <textarea id="setup-members" class="textarea-input textarea-compact" rows="2" placeholder="Contoh: Nama 1, Nama 2, Nama 3" required></textarea>
+        </div>
+
+        <fieldset id="setup-track-fieldset" class="setup-track-fieldset">
+          <legend class="setup-track-legend">Pilih Jalur Belajar (Wajib)</legend>
+          <div class="setup-track-grid">
+            <label class="track-choice-card" for="setup-track-a">
+              <input id="setup-track-a" class="track-choice-radio" type="radio" name="setup-track" value="A" />
+              <span class="track-choice-content">
+                <strong class="track-choice-title">Jalur A: Pendampingan</strong>
+                <span class="track-choice-desc">Kasus 1-5 dengan bantuan dropdown pilihan dan tab Bantuan simbol.</span>
+              </span>
+            </label>
+            <label class="track-choice-card" for="setup-track-b">
+              <input id="setup-track-b" class="track-choice-radio" type="radio" name="setup-track" value="B" />
+              <span class="track-choice-content">
+                <strong class="track-choice-title">Jalur B: Reguler</strong>
+                <span class="track-choice-desc">Kasus 1-5 standar perakitan blok logika dengan 6 uji nilai batas.</span>
+              </span>
+            </label>
+            <label class="track-choice-card" for="setup-track-c">
+              <input id="setup-track-c" class="track-choice-radio" type="radio" name="setup-track" value="C" />
+              <span class="track-choice-content">
+                <strong class="track-choice-title">Jalur C: Pengayaan</strong>
+                <span class="track-choice-desc">Kasus 1-6 lengkap termasuk cek uangBayar dan 9 uji nilai batas.</span>
+              </span>
+            </label>
+          </div>
+        </fieldset>
+
+        <div id="setup-modal-status" class="modal-status" hidden role="alert" aria-live="polite"></div>
+
+        <button type="submit" id="btn-setup-start" class="btn btn-ok btn-lg">
+          Kunci Identitas &amp; Mulai Bermain
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Identitas Kelompok (Terkunci), Kirim Spreadsheet Otomatis & Unduh PDF/PNG -->
   <div id="export-modal-backdrop" class="modal-backdrop" hidden>
     <div id="export-modal" class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
       <div class="modal-header">
@@ -387,26 +453,27 @@
       </div>
       <form id="export-form" class="modal-body export-compact-body" novalidate>
         <div id="export-mission-summary" class="export-mission-summary"></div>
+        <p class="export-lock-note">Identitas kelompok, anggota, dan jalur sudah dikunci sejak awal simulasi.</p>
 
         <div class="form-grid-3">
           <div class="field-group">
-            <label for="exp-group-no">Nomor Kelompok (Wajib)</label>
-            <input id="exp-group-no" class="text-input" type="text" placeholder="misal 3" required />
+            <label for="exp-group-no">Nomor Kelompok (Terkunci)</label>
+            <input id="exp-group-no" class="text-input is-locked-field" type="text" placeholder="misal 3" disabled />
           </div>
           <div class="field-group">
-            <label for="exp-class">Kelas</label>
-            <input id="exp-class" class="text-input" type="text" placeholder="misal X PPLG 1" />
+            <label for="exp-class">Kelas (Terkunci)</label>
+            <input id="exp-class" class="text-input is-locked-field" type="text" placeholder="misal X PPLG 1" disabled />
           </div>
           <div class="field-group">
-            <label for="exp-date">Tanggal Praktik</label>
-            <input id="exp-date" class="text-input" type="date" />
+            <label for="exp-date">Tanggal Praktik (Terkunci)</label>
+            <input id="exp-date" class="text-input is-locked-field" type="date" disabled />
           </div>
         </div>
 
         <div class="form-grid-2">
           <div class="field-group">
-            <label for="exp-members">Nama Anggota Kelompok</label>
-            <textarea id="exp-members" class="textarea-input textarea-compact" rows="2" placeholder="Pisahkan dengan koma (misal: Budi, Siti, Andi, Rina)"></textarea>
+            <label for="exp-members">Nama Anggota Kelompok (Terkunci)</label>
+            <textarea id="exp-members" class="textarea-input textarea-compact is-locked-field" rows="2" placeholder="Anggota kelompok" disabled></textarea>
           </div>
           <div class="field-group">
             <label for="exp-note-fix">Langkah perbaikan yang dilakukan</label>

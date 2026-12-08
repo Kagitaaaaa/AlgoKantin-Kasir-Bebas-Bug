@@ -182,13 +182,30 @@
     },
   ];
 
+  function getMissionsForTrack(track) {
+    if (track === 'C') return MISSION_CASES.slice();
+    return MISSION_CASES.filter((m) => m.track !== 'C');
+  }
+
   function getMissionById(id) {
     return MISSION_CASES.find((m) => m.id === id) || MISSION_CASES[0];
+  }
+
+  function formatMissionObjective(mission, track) {
+    if (!mission) return '';
+    if (track === 'C' && mission.track !== 'C') {
+      return mission.objective
+        .replace(/Uji 6 Nilai Batas/g, 'Uji 9 Nilai Batas')
+        .replace(/6\/6 Lulus/g, '9/9 Lulus');
+    }
+    return mission.objective;
   }
 
   AK.createCanonicalLogic = createCanonicalLogic;
   AK.createJalurARumpangLogic = createJalurARumpangLogic;
   AK.cloneLogic = cloneLogic;
   AK.MISSION_CASES = MISSION_CASES;
+  AK.getMissionsForTrack = getMissionsForTrack;
   AK.getMissionById = getMissionById;
+  AK.formatMissionObjective = formatMissionObjective;
 })(window);

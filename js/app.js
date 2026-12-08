@@ -5,21 +5,31 @@
     return document.getElementById(id);
   }
 
-  function createFocusTrap(modalEl, onClose) {
+  function createFocusTrap(modalEl, onClose, allowEscape = true) {
     const prevFocus = document.activeElement;
-    const focusables = modalEl.querySelectorAll(
-      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
-    );
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
+    function getFocusables() {
+      return modalEl.querySelectorAll(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])'
+      );
+    }
+    const initialFocusables = getFocusables();
+    const initialFirst = initialFocusables[0];
 
     function onKeydown(e) {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        if (allowEscape) {
+          onClose();
+        } else if (typeof onClose === 'function') {
+          onClose();
+        }
         return;
       }
-      if (e.key !== 'Tab' || focusables.length === 0) return;
+      if (e.key !== 'Tab') return;
+      const focusables = getFocusables();
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
       if (e.shiftKey && document.activeElement === first) {
         e.preventDefault();
         last.focus();
@@ -30,7 +40,7 @@
     }
 
     modalEl.addEventListener('keydown', onKeydown);
-    if (first) first.focus();
+    if (initialFirst) initialFirst.focus();
 
     return function release() {
       modalEl.removeEventListener('keydown', onKeydown);
@@ -58,20 +68,22 @@
     const saved = AK.Storage.loadState();
     const initialMission = AK.MISSION_CASES[0];
     const querySheetsUrl = readQuerySheetsUrl();
-    const resolvedMissionId =
-      saved && AK.MISSION_CASES.some((m) => m.id === saved.activeMissionId)
-        ? saved.activeMissionId
-        : initialMission.id;
+    const setupLocked = saved ? Boolean(saved.setupLocked) : false;
+    const resolvedTrack = saved ? saved.track : initialMission.track;
+    const trackMissions = AK.getMissionsForTrack(resolvedTrack);
+    const resolvedMission =
+      (saved && trackMissions.find((m) => m.id === saved.activeMissionId)) || trackMissions[0] || initialMission;
 
     const state = {
-      activeMissionId: resolvedMissionId,
+      setupLocked,
+      activeMissionId: resolvedMission.id,
       completedMissions: saved ? saved.completedMissions : [],
-      track: saved ? saved.track : initialMission.track,
-      logic: saved ? saved.logic : initialMission.buildLogic(),
+      track: resolvedTrack,
+      logic: saved ? saved.logic : resolvedMission.buildLogic(),
       undoStack: [],
       resultsById: saved ? saved.resultsById : {},
       isStale: saved ? saved.isStale : false,
-      selectedCaseId: saved ? saved.selectedCaseId : initialMission.demoCaseId,
+      selectedCaseId: saved ? saved.selectedCaseId : resolvedMission.demoCaseId,
       missionJustWon: saved ? saved.missionJustWon : false,
       activeTab: saved ? saved.activeTab : 'tab-blocks',
       speed: saved ? saved.speed : 1,
@@ -97,9 +109,10 @@
     sfx.setBgmEnabled(state.bgmEnabled);
 
     const els = {
+      appContainer: document.querySelector('.app-container'),
       hudMenuToggle: byId('btn-mobile-menu'),
       hudControls: byId('hud-controls'),
-      trackButtons: document.querySelectorAll('[data-track]'),
+      hudSessionBadge: byId('hud-session-badge'),
       btnSfx: byId('btn-toggle-sfx'),
       btnBgm: byId('btn-toggle-bgm'),
       btnOpenGuide: byId('btn-open-guide'),
@@ -110,6 +123,19 @@
       btnPauseStage: byId('btn-pause-stage'),
       btnOpenExport: byId('btn-open-export'),
       btnFooterExport: byId('btn-footer-export'),
+      traceUnlockTip: byId('trace-unlock-tip'),
+
+      setupBackdrop: byId('setup-modal-backdrop'),
+      setupModal: byId('setup-modal'),
+      setupForm: byId('setup-form'),
+      setupGroupNo: byId('setup-group-no'),
+      setupClass: byId('setup-class'),
+      setupDate: byId('setup-date'),
+      setupMembers: byId('setup-members'),
+      setupTrackFieldset: byId('setup-track-fieldset'),
+      setupTrackRadios: document.querySelectorAll('input[name="setup-track"]'),
+      setupStatus: byId('setup-modal-status'),
+      btnSetupStart: byId('btn-setup-start'),
 
       missionPills: byId('mission-pills'),
       autosaveBadge: byId('autosave-badge'),
@@ -220,6 +246,7 @@
 
     function persist() {
       const ok = AK.Storage.saveState({
+        setupLocked: state.setupLocked,
         activeMissionId: state.activeMissionId,
         completedMissions: state.completedMissions,
         track: state.track,
@@ -241,8 +268,13 @@
       }
     }
 
+    function getActiveMissions() {
+      return AK.getMissionsForTrack(state.track);
+    }
+
     function getActiveMission() {
-      return AK.getMissionById(state.activeMissionId);
+      const missions = getActiveMissions();
+      return missions.find((m) => m.id === state.activeMissionId) || missions[0];
     }
 
     function stopPlayback(resetVisual, preserveBatchQueue = false) {
@@ -291,11 +323,13 @@
       state.currentTrace = null;
       state.currentStepIdx = -1;
 
-      const mission = AK.getMissionById(missionId);
+      const missions = getActiveMissions();
+      const mission = missions.find((m) => m.id === missionId) || missions[0];
       state.activeMissionId = mission.id;
-      state.track = mission.track;
+      // Track stays locked to the choice selected at startup.
       state.logic = mission.buildLogic();
-      state.selectedCaseId = mission.demoCaseId;
+      state.selectedCaseId =
+        state.track !== 'C' && mission.demoCaseId > 6 ? 5 : mission.demoCaseId;
       stage.resetIdle();
       updateVariableMonitor(null, null);
       renderIdleFeedback();
@@ -303,18 +337,19 @@
       renderAll();
 
       if (autoDemo) {
-        runBuyerAuto(getBuyerSpecByCaseId(mission.demoCaseId), 'single');
+        runBuyerAuto(getBuyerSpecByCaseId(state.selectedCaseId), 'single');
       } else {
-        showToast(`${mission.badge} dimuat. Klik Lihat Bug Kasus Ini atau Uji Nilai Batas!`);
+        showToast(`Kasus ${mission.number}/${missions.length} dimuat. Klik Lihat Bug Kasus Ini atau Uji Nilai Batas!`);
       }
     }
 
     function renderMissionUI() {
-      const missions = AK.MISSION_CASES;
+      const missions = getActiveMissions();
       const doneSet = new Set(state.completedMissions);
+      const doneCount = missions.filter((m) => doneSet.has(m.id)).length;
       const activeMission = getActiveMission();
 
-      els.missionProgressBadge.textContent = `Selesai: ${doneSet.size}/${missions.length} Kasus`;
+      els.missionProgressBadge.textContent = `Selesai: ${doneCount}/${missions.length} Kasus`;
 
       const pillsHtml = missions
         .map((m) => {
@@ -337,20 +372,30 @@
       });
 
       const solved = doneSet.has(activeMission.id);
-      els.missionBadge.textContent = solved ? `${activeMission.badge} (LULUS)` : activeMission.badge;
+      const baseBadge =
+        `KASUS ${activeMission.number} / ${missions.length}` +
+        (activeMission.track === 'C' ? ' (JALUR C)' : '');
+      els.missionBadge.textContent = solved ? `${baseBadge} (LULUS)` : baseBadge;
       els.missionBadge.className = solved ? 'mission-badge is-solved' : 'mission-badge';
       els.missionTitle.textContent = activeMission.title;
       els.missionStory.textContent = activeMission.story;
-      els.missionObjective.innerHTML = `<strong>Tugas:</strong> ${activeMission.objective}`;
+
+      const objectiveText = AK.formatMissionObjective(activeMission, state.track);
+      els.missionObjective.innerHTML = '';
+      const taskLabel = document.createElement('strong');
+      taskLabel.textContent = 'Tugas: ';
+      els.missionObjective.appendChild(taskLabel);
+      els.missionObjective.appendChild(document.createTextNode(objectiveText));
+
       els.btnMissionDemo.hidden = false;
 
       if (state.missionJustWon) {
         const idx = missions.findIndex((m) => m.id === activeMission.id);
         const nextMission = missions[idx + 1] || missions.find((m) => !doneSet.has(m.id));
-        const allDone = doneSet.size >= missions.length;
+        const allDone = doneCount >= missions.length;
         els.missionWinMsg.textContent = allDone
-          ? `Luar biasa! Seluruh ${missions.length}/${missions.length} kasus Modul Ajar sudah LULUS! Kirim ke Spreadsheet & unduh PDF sekarang.`
-          : `Kasus ${activeMission.number} berhasil diperbaiki! (${doneSet.size}/${missions.length} kasus lulus - selesaikan semua untuk buka kirim hasil)`;
+          ? `Luar biasa! Seluruh ${missions.length}/${missions.length} kasus di Jalur ${state.track} sudah LULUS! Kirim ke Spreadsheet & unduh PDF sekarang.`
+          : `Kasus ${activeMission.number} berhasil diperbaiki! (${doneCount}/${missions.length} kasus lulus, selesaikan semua untuk buka kirim hasil)`;
         els.btnNextMission.hidden = !nextMission;
         els.btnNextMission.dataset.nextId = nextMission ? nextMission.id : '';
         els.btnWinExport.hidden = !allDone;
@@ -363,16 +408,18 @@
     }
 
     function isAllMissionsComplete() {
+      const missions = getActiveMissions();
       const doneSet = new Set(state.completedMissions);
-      return AK.MISSION_CASES.every((m) => doneSet.has(m.id));
+      return missions.length > 0 && missions.every((m) => doneSet.has(m.id));
     }
 
     function updateExportLockUI() {
-      const totalM = AK.MISSION_CASES.length;
-      const doneM = AK.MISSION_CASES.filter((m) => state.completedMissions.includes(m.id)).length;
+      const missions = getActiveMissions();
+      const totalM = missions.length;
+      const doneM = missions.filter((m) => state.completedMissions.includes(m.id)).length;
       const unlocked = doneM >= totalM;
       const lockHint = unlocked
-        ? 'Semua 6/6 Kasus lulus! Siap kirim ke Google Sheets & unduh PDF.'
+        ? `Semua ${totalM}/${totalM} Kasus lulus! Siap kirim ke Google Sheets & unduh PDF.`
         : `Selesaikan seluruh ${totalM}/${totalM} Kasus terlebih dahulu (${doneM}/${totalM} selesai).`;
 
       if (els.btnOpenExport) {
@@ -388,6 +435,9 @@
         els.btnFooterExport.textContent = unlocked
           ? 'Kirim Sheets & PDF'
           : `Terkunci (${doneM}/${totalM} Kasus)`;
+      }
+      if (els.traceUnlockTip) {
+        els.traceUnlockTip.textContent = `Selesaikan ${totalM}/${totalM} Kasus untuk membuka Kirim Sheets & PDF.`;
       }
       if (els.btnExportSheets) els.btnExportSheets.disabled = !unlocked;
       if (els.btnExportPdf) els.btnExportPdf.disabled = !unlocked;
@@ -504,15 +554,17 @@
       });
 
       const activeMission = getActiveMission();
+      const missions = getActiveMissions();
       if (!state.isStale && testedCount === cases.length && okCount === cases.length) {
         if (activeMission) {
           if (!state.completedMissions.includes(activeMission.id)) {
             state.completedMissions.push(activeMission.id);
           }
+          const doneCount = missions.filter((m) => state.completedMissions.includes(m.id)).length;
           state.missionJustWon = true;
           persist();
           sfx.playMissionWin();
-          showToast(`Selamat! Kasus ${activeMission.number} LULUS (${state.completedMissions.length}/${AK.MISSION_CASES.length}).`);
+          showToast(`Selamat! Kasus ${activeMission.number} LULUS (${doneCount}/${missions.length}).`);
         }
       }
     }
@@ -795,6 +847,29 @@
       }
     }
 
+    function renderSessionBadge() {
+      if (!els.hudSessionBadge) return;
+      const p = state.profile || {};
+      const groupLabel =
+        state.setupLocked && p.groupNumber ? `Kelompok ${p.groupNumber}` : 'Kelompok -';
+      const trackLabel = state.setupLocked ? `Jalur ${state.track}` : 'Jalur -';
+      const classLabel = state.setupLocked && p.className ? p.className : '';
+
+      els.hudSessionBadge.textContent = '';
+      const groupEl = document.createElement('strong');
+      groupEl.textContent = groupLabel;
+      const sepEl = document.createTextNode(' | ');
+      const trackEl = document.createElement('strong');
+      trackEl.textContent = trackLabel;
+      els.hudSessionBadge.appendChild(groupEl);
+      els.hudSessionBadge.appendChild(sepEl);
+      els.hudSessionBadge.appendChild(trackEl);
+
+      els.hudSessionBadge.title = classLabel
+        ? `${groupLabel} (${classLabel}) - ${trackLabel} [Terkunci]`
+        : 'Identitas kelompok dan jalur belajar terkunci selama simulasi';
+    }
+
     function renderAll() {
       const activeStep =
         state.currentTrace &&
@@ -803,13 +878,11 @@
           ? state.currentTrace.evalResult.steps[state.currentStepIdx]
           : null;
 
+      renderSessionBadge();
       renderMissionUI();
       workbench.render(state.logic, state.track, activeStep, state.undoStack.length > 0);
       traceTable.render(state.track, state.resultsById, state.selectedCaseId, state.isStale);
 
-      els.trackButtons.forEach((btn) => {
-        btn.setAttribute('aria-pressed', String(btn.dataset.track === state.track));
-      });
       els.freePayWrap.hidden = state.track !== 'C';
       els.varPayBox.hidden = state.track !== 'C';
       if (els.varStrip) {
@@ -818,29 +891,6 @@
       updateControlButtons();
       syncDesktopColumnHeights();
     }
-
-    function setTrack(newTrack) {
-      if (!['A', 'B', 'C'].includes(newTrack)) return;
-      stopPlayback(false);
-      state.track = newTrack;
-      if (newTrack !== 'C' && state.selectedCaseId > 6) state.selectedCaseId = 5;
-      persist();
-      renderAll();
-      if (newTrack === 'A') {
-        showToast('Jalur A aktif: slot rumpang + tab Bantuan (5 simbol & kalkulator).');
-      } else if (newTrack === 'C') {
-        showToast('Jalur C aktif: blok cek uangBayar + 3 uji tambahan ditambahkan.');
-      } else {
-        showToast('Jalur B Reguler aktif.');
-      }
-    }
-
-    els.trackButtons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        sfx.playChime();
-        setTrack(btn.dataset.track);
-      });
-    });
 
     els.btnMissionDemo.addEventListener('click', () => {
       const m = getActiveMission();
@@ -1020,18 +1070,21 @@
         els.btnResetAllProgress.classList.add('btn-secondary');
 
         stopPlayback(false);
-        AK.Storage.clearState();
+        const firstMission = getActiveMissions()[0];
         state.completedMissions = [];
         state.debugHistory = [];
         state.undoStack = [];
         state.resultsById = {};
         state.isStale = false;
         state.missionJustWon = false;
-        state.activeMissionId = initialMission.id;
-        state.track = initialMission.track;
-        state.logic = initialMission.buildLogic();
-        state.selectedCaseId = initialMission.demoCaseId;
+        state.activeMissionId = firstMission.id;
+        state.logic = firstMission.buildLogic();
+        state.selectedCaseId =
+          state.track !== 'C' && firstMission.demoCaseId > 6 ? 5 : firstMission.demoCaseId;
         state.activeTab = 'tab-blocks';
+        if (state.profile && state.profile.debugNotes) {
+          state.profile.debugNotes = AK.Storage.defaultProfile().debugNotes;
+        }
         const firstTab = byId('tab-blocks');
         if (firstTab) activateTab(firstTab, false);
         stage.resetIdle();
@@ -1040,7 +1093,7 @@
         persist();
         renderAll();
         sfx.playChime();
-        showToast('Seluruh progres direset. Mulai ulang dari Kasus 1!');
+        showToast('Progres kasus direset. Identitas kelompok & jalur tetap terkunci.');
       });
     }
 
@@ -1138,6 +1191,136 @@
       );
     });
 
+    function showSetupStatus(kind, text) {
+      if (!els.setupStatus) return;
+      els.setupStatus.className = `modal-status status-${kind}`;
+      els.setupStatus.textContent = text;
+      els.setupStatus.hidden = false;
+    }
+
+    function openSetupModal() {
+      if (!els.setupBackdrop || !els.setupModal) return;
+      const p = state.profile || AK.Storage.defaultProfile();
+      els.setupGroupNo.value = p.groupNumber || '';
+      els.setupClass.value = p.className && p.className !== 'X PPLG' ? p.className : '';
+      els.setupDate.value = p.date || new Date().toISOString().slice(0, 10);
+      els.setupMembers.value = p.members || '';
+      els.setupTrackRadios.forEach((radio) => {
+        radio.checked = false;
+      });
+      els.setupGroupNo.removeAttribute('aria-invalid');
+      els.setupMembers.removeAttribute('aria-invalid');
+      els.setupTrackFieldset.removeAttribute('aria-invalid');
+      els.setupStatus.hidden = true;
+
+      if (els.appContainer) {
+        if ('inert' in els.appContainer) els.appContainer.inert = true;
+        els.appContainer.setAttribute('aria-hidden', 'true');
+      }
+      els.setupBackdrop.hidden = false;
+      if (state.releaseModalTrap) state.releaseModalTrap();
+      state.releaseModalTrap = createFocusTrap(
+        els.setupModal,
+        () => {
+          showSetupStatus('error', 'Lengkapi identitas kelompok, anggota, dan pilih jalur terlebih dahulu.');
+        },
+        false
+      );
+    }
+
+    function closeSetupModal() {
+      if (!els.setupBackdrop) return;
+      els.setupBackdrop.hidden = true;
+      if (els.appContainer) {
+        if ('inert' in els.appContainer) els.appContainer.inert = false;
+        els.appContainer.removeAttribute('aria-hidden');
+      }
+      if (state.releaseModalTrap) {
+        state.releaseModalTrap();
+        state.releaseModalTrap = null;
+      }
+    }
+
+    if (els.setupBackdrop) {
+      els.setupBackdrop.addEventListener('click', (e) => {
+        if (e.target === els.setupBackdrop) {
+          showSetupStatus('error', 'Lengkapi identitas kelompok, anggota, dan pilih jalur terlebih dahulu.');
+        }
+      });
+    }
+
+    if (els.setupForm) {
+      els.setupForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        els.setupStatus.hidden = true;
+        els.setupGroupNo.removeAttribute('aria-invalid');
+        els.setupMembers.removeAttribute('aria-invalid');
+        els.setupTrackFieldset.removeAttribute('aria-invalid');
+
+        const groupVal = els.setupGroupNo.value.trim();
+        if (!groupVal) {
+          els.setupGroupNo.setAttribute('aria-invalid', 'true');
+          showSetupStatus('error', 'Isi Nomor Kelompok terlebih dahulu (misal 3).');
+          els.setupGroupNo.focus();
+          return;
+        }
+
+        const membersClean = els.setupMembers.value
+          .split(/[\r\n,]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .join(', ');
+        if (!membersClean) {
+          els.setupMembers.setAttribute('aria-invalid', 'true');
+          showSetupStatus('error', 'Isi minimal satu Nama Anggota Kelompok.');
+          els.setupMembers.focus();
+          return;
+        }
+
+        const selectedRadio = Array.from(els.setupTrackRadios).find((r) => r.checked);
+        if (!selectedRadio || !['A', 'B', 'C'].includes(selectedRadio.value)) {
+          els.setupTrackFieldset.setAttribute('aria-invalid', 'true');
+          showSetupStatus('error', 'Pilih salah satu Jalur Belajar (Jalur A, B, atau C) sebelum mulai.');
+          if (els.setupTrackRadios[0]) els.setupTrackRadios[0].focus();
+          return;
+        }
+
+        const chosenTrack = selectedRadio.value;
+        state.profile = {
+          groupNumber: groupVal,
+          className: els.setupClass.value.trim() || 'X PPLG',
+          date: els.setupDate.value || new Date().toISOString().slice(0, 10),
+          members: membersClean,
+          debugNotes: (state.profile && state.profile.debugNotes) || AK.Storage.defaultProfile().debugNotes,
+        };
+        state.track = chosenTrack;
+        state.setupLocked = true;
+
+        const missions = getActiveMissions();
+        const firstMission = missions[0];
+        state.activeMissionId = firstMission.id;
+        state.logic = firstMission.buildLogic();
+        state.selectedCaseId =
+          state.track !== 'C' && firstMission.demoCaseId > 6 ? 5 : firstMission.demoCaseId;
+        state.completedMissions = [];
+        state.resultsById = {};
+        state.isStale = false;
+        state.missionJustWon = false;
+        state.undoStack = [];
+        state.debugHistory = [];
+
+        closeSetupModal();
+        stage.resetIdle();
+        updateVariableMonitor(null, null);
+        renderIdleFeedback();
+        persist();
+        renderAll();
+        sfx.playChime();
+        showToast(`Kelompok ${groupVal} (Jalur ${chosenTrack}) dikunci dan siap bermain!`);
+        if (els.btnMissionDemo) els.btnMissionDemo.focus();
+      });
+    }
+
     function showExportStatus(kind, text) {
       els.exportStatus.className = `modal-status status-${kind}`;
       els.exportStatus.textContent = text;
@@ -1150,22 +1333,33 @@
       els.expClass.value = p.className || 'X PPLG';
       els.expDate.value = p.date || new Date().toISOString().slice(0, 10);
       els.expMembers.value = p.members || '';
+
+      els.expGroupNo.disabled = true;
+      els.expClass.disabled = true;
+      els.expDate.disabled = true;
+      els.expMembers.disabled = true;
+
       els.expNoteFailed.value = p.debugNotes.failedData || '';
       els.expNoteCause.value = p.debugNotes.bugCause || '';
       els.expNoteFix.value = p.debugNotes.fixSteps || '';
-      const totalM = AK.MISSION_CASES.length;
-      const doneM = state.completedMissions.length;
+
+      const missions = getActiveMissions();
+      const totalM = missions.length;
+      const doneM = missions.filter((m) => state.completedMissions.includes(m.id)).length;
       els.exportMissionSummary.innerHTML =
+        `<strong>Jalur:</strong> Jalur ${state.track} | ` +
         `<strong>Progress Misi:</strong> ${doneM}/${totalM} Kasus Selesai | ` +
         `<strong>Spreadsheet Guru:</strong> ${state.sheetsWebhookUrl ? 'Tersinkron otomatis' : 'Siap kirim / unduh CSV'}`;
     }
 
     function readFormIntoProfile() {
+      // Identity fields stay locked from startup; only debugging notes are editable at export time.
+      const prev = state.profile || AK.Storage.defaultProfile();
       state.profile = {
-        groupNumber: els.expGroupNo.value.trim(),
-        className: els.expClass.value.trim() || 'X PPLG',
-        date: els.expDate.value || new Date().toISOString().slice(0, 10),
-        members: els.expMembers.value.trim(),
+        groupNumber: prev.groupNumber || '',
+        className: prev.className || 'X PPLG',
+        date: prev.date || new Date().toISOString().slice(0, 10),
+        members: prev.members || '',
         debugNotes: {
           failedData: els.expNoteFailed.value.trim(),
           bugCause: els.expNoteCause.value.trim(),
@@ -1177,14 +1371,11 @@
 
     function validateExportForm() {
       readFormIntoProfile();
-      els.expGroupNo.removeAttribute('aria-invalid');
-      if (!state.profile.groupNumber) {
-        els.expGroupNo.setAttribute('aria-invalid', 'true');
+      if (!state.profile.groupNumber || !state.profile.members) {
         showExportStatus(
           'error',
-          'Isi Nomor Kelompok terlebih dahulu (misal 3) untuk penamaan file laporan.'
+          'Identitas kelompok belum lengkap. Muat ulang halaman jika belum mengisi identitas awal.'
         );
-        els.expGroupNo.focus();
         return false;
       }
       return true;
@@ -1192,8 +1383,9 @@
 
     function openExportModal() {
       if (!isAllMissionsComplete()) {
-        const totalM = AK.MISSION_CASES.length;
-        const doneM = AK.MISSION_CASES.filter((m) => state.completedMissions.includes(m.id)).length;
+        const missions = getActiveMissions();
+        const totalM = missions.length;
+        const doneM = missions.filter((m) => state.completedMissions.includes(m.id)).length;
         sfx.playBug();
         showToast(
           `Selesaikan dulu seluruh ${totalM}/${totalM} Kasus (saat ini ${doneM}/${totalM}) untuk membuka Kirim Google Sheets & Unduh PDF.`
@@ -1251,7 +1443,8 @@
 
     els.btnExportPdf.addEventListener('click', () => {
       if (!isAllMissionsComplete()) {
-        showExportStatus('error', 'Selesaikan seluruh 6/6 Kasus terlebih dahulu sebelum mengunduh PDF.');
+        const totalM = getActiveMissions().length;
+        showExportStatus('error', `Selesaikan seluruh ${totalM}/${totalM} Kasus terlebih dahulu sebelum mengunduh PDF.`);
         return;
       }
       if (!validateExportForm()) return;
@@ -1262,7 +1455,8 @@
 
     els.btnExportSheets.addEventListener('click', async () => {
       if (!isAllMissionsComplete()) {
-        showExportStatus('error', 'Selesaikan seluruh 6/6 Kasus terlebih dahulu sebelum mengirim ke Google Sheets.');
+        const totalM = getActiveMissions().length;
+        showExportStatus('error', `Selesaikan seluruh ${totalM}/${totalM} Kasus terlebih dahulu sebelum mengirim ke Google Sheets.`);
         return;
       }
       if (!validateExportForm()) return;
@@ -1322,7 +1516,9 @@
     renderIdleFeedback();
     renderAll();
     global.requestAnimationFrame(syncDesktopColumnHeights);
-    if (saved) {
+    if (!state.setupLocked) {
+      openSetupModal();
+    } else if (saved) {
       showToast('Pekerjaan terakhirmu dipulihkan otomatis dari penyimpanan lokal.');
     } else {
       persist();
